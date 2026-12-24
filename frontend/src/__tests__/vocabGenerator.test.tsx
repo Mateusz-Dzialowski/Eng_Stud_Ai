@@ -43,8 +43,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-// Skipped until the implementation is added in the next commit.
-describe.skip("generateVocabulary", () => {
+describe("generateVocabulary", () => {
   const plan: GenerationPlan = { level: "B1", topic: "travel", total: 20 };
   const never = () => false;
   const counts = (mock: ReturnType<typeof createMockApi>["generateVocab"]) =>
@@ -148,8 +147,7 @@ describe.skip("generateVocabulary", () => {
   });
 });
 
-// Skipped until the implementation is added in the next commit.
-describe.skip("VocabGenerator", () => {
+describe("VocabGenerator", () => {
   const field = (name: string) => screen.getByLabelText<HTMLInputElement | HTMLSelectElement>(name);
   const startButton = () => screen.getByRole("button", { name: "Generate and save" });
 
