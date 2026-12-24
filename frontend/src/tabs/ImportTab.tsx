@@ -55,6 +55,8 @@ export interface ImportSession {
    * words goes back to 1. Selecting, translating and saving use the words of all pages.
    */
   page: number;
+  /** True while the words marked maybeForeign are shown; a new reading of words hides them. */
+  showForeign: boolean;
   /** Where the words on the review list came from; saved with the cards. */
   source: string;
   /** Operation in progress, or null when idle. */
@@ -72,6 +74,7 @@ export const EMPTY_IMPORT_SESSION: ImportSession = {
   textFile: null,
   items: [],
   page: 1,
+  showForeign: false,
   source: "",
   busy: null,
   status: null,
@@ -150,6 +153,7 @@ function decodeText(data: ArrayBuffer): string {
  * - For a text with Polish letters, words that the server does not know as English
  *   (checkEnglishWords) go to the end of the list and are marked. Likely names are not checked.
  *   When the check fails, the list is built without it.
+ * - Marked words are hidden until a button shows them; selected ones are always on the list.
  * - The review list is shown in pages of PAGE_SIZE words.
  * - A repeated "Review words" adds only new words to an unsaved word-list review.
  * - "Translate" fills only empty meanings of the selected words, at most 12 per request.
@@ -298,6 +302,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
     patch({
       items: reviewItems,
       page: 1,
+      showForeign: false,
       source,
       busy: null,
       status: summary,
@@ -366,6 +371,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
     patch({
       items: [...unique.values()],
       page: 1,
+      showForeign: false,
       source: "word-list",
       // Only the lines that need a correction stay in the field.
       wordList: skippedLines.map((n) => lines[n - 1]?.replace(/\r$/, "") ?? "").join("\n"),
@@ -455,10 +461,15 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
     }
   }
 
+  const foreignCount = items.filter((item) => item.maybeForeign).length;
+  // A selected word is never hidden: it would be saved without the learner seeing it.
+  const listedItems = items.filter(
+    (item) => !item.maybeForeign || item.selected || session.showForeign
+  );
   // Words that left the list may have taken the last page with them.
-  const pages = pageCount(items.length, PAGE_SIZE);
+  const pages = pageCount(listedItems.length, PAGE_SIZE);
   const page = Math.min(session.page, pages);
-  const pageItems = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pageItems = listedItems.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const idle = busy === null;
   const saving = busy === "save";
@@ -653,6 +664,18 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
             ))}
           </ul>
           <Pager page={page} pageCount={pages} onChange={(next) => patch({ page: next })} />
+          {foreignCount > 0 && (
+            <div className="row">
+              <button
+                type="button"
+                className={session.showForeign ? "btn btn-primary" : "btn"}
+                aria-pressed={session.showForeign}
+                onClick={() => patch({ showForeign: !session.showForeign })}
+              >
+                {t.import.showForeign(foreignCount)}
+              </button>
+            </div>
+          )}
 
           {selected.length > MANY_SELECTED && (
             <div className="status-warn">

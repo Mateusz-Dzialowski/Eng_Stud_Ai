@@ -185,6 +185,7 @@ describe("Polish words in an imported text", () => {
     render(<ImportTab api={mock.api} />);
 
     await findWords("Smartphone rzeka żółw. The river flows.");
+    click("Show words that may not be English (2)");
 
     expect(mock.checkEnglishWords).toHaveBeenCalledTimes(1);
     expect([...mock.checkEnglishWords.mock.calls[0]![0]].sort()).toEqual([
@@ -216,7 +217,10 @@ describe("Polish words in an imported text", () => {
     });
     click("Znajdź słówka");
 
-    expect(await screen.findByText("(może nie po angielsku)")).toBeTruthy();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Pokaż słowa, które mogą nie być angielskie (1)" })
+    );
+    expect(screen.getByText("(może nie po angielsku)")).toBeTruthy();
   });
 
   it("imports all other words when the check fails", async () => {
@@ -280,7 +284,7 @@ describe("ApiClient.checkEnglishWords", () => {
   });
 });
 
-describe.skip("ImportTab hides words that may not be English", () => {
+describe("ImportTab hides words that may not be English", () => {
   /** Asks for a text with Polish letters; the server knows only words starting with "item". */
   function findMixed(content: string, api = createMockApi()) {
     api.checkEnglishWords.mockImplementation(async (asked) =>
