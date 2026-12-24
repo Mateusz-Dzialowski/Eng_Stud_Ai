@@ -323,3 +323,49 @@ describe("VocabGenerator review fixes: Stop button", () => {
     await act(async () => second.resolve(batch(makeCards(10))));
   });
 });
+
+// The server may have saved cards although the answer never arrived.
+describe("VocabGenerator review fixes: failed request", () => {
+  function start() {
+    const { api, generateVocab } = createMockApi();
+    const onSaved = vi.fn();
+    const view = render(<VocabGenerator api={api} onSaved={onSaved} />);
+    const run = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Generate and save" }));
+    return { generateVocab, onSaved, run, ...view };
+  }
+
+  it("calls onSaved when the first request fails", async () => {
+    const { generateVocab, onSaved, run } = start();
+    generateVocab.mockRejectedValue(new ApiClientError(0, "Cannot reach the server"));
+
+    run();
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(/reach/i);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls onSaved when a request fails after a batch without new cards", async () => {
+    const { generateVocab, onSaved, run } = start();
+    generateVocab
+      .mockResolvedValueOnce(batch([], ["apple"]))
+      .mockRejectedValueOnce(new ApiClientError(502, "Model failed"));
+
+    run();
+
+    await screen.findByRole("alert");
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not call onSaved when the request fails after unmounting", async () => {
+    const { generateVocab, onSaved, run, unmount } = start();
+    const first = deferred<GenerateVocabResult>();
+    generateVocab.mockReturnValue(first.promise);
+    run();
+
+    unmount();
+    await act(async () => first.reject(new ApiClientError(0, "Cannot reach the server")));
+
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+});

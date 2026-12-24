@@ -55,11 +55,12 @@ std::vector<ChatMessage> build_generation_prompt(
 
 // Reads flat JSON objects with the string keys "word", "pl" and "example" from the model answer.
 // Accepts one object per line, a JSON array, a wrapping object, and Markdown fences. Trims the
-// fields, removes a leading "to " from the word, and sets source to "gemma". Drops an object when
-// a field is missing, blank, too long or has control characters, when the word contains anything
-// except ASCII letters, spaces, apostrophes and hyphens, when the translation equals the word
-// (ASCII case ignored), or when the word was already read. An object cut off by the token limit
-// is dropped, the earlier ones are kept. Bad model output never causes an exception.
+// fields, removes a leading "to " (ASCII case ignored) from the word, and sets source to "gemma".
+// Drops an object when a field is missing, blank, too long or has control characters, when the
+// word contains anything except ASCII letters, spaces, apostrophes and hyphens or has no ASCII
+// letter, when the translation equals the word (ASCII case ignored), or when the word was already
+// read. An object cut off by the token limit is dropped, the earlier ones are kept. Bad model
+// output never causes an exception.
 std::vector<NewCard> parse_generated_cards(std::string_view raw_output);
 
 // Returns the first max_count cards whose front is not in known_fronts, in the same order.
