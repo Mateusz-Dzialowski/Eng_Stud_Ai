@@ -9,8 +9,7 @@ afterEach(() => {
 
 const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
 
-// Skipped until the implementation commit.
-describe.skip("pageCount", () => {
+describe("pageCount", () => {
   it("shows 25 words on a page", () => {
     expect(PAGE_SIZE).toBe(25);
   });
@@ -28,7 +27,7 @@ describe.skip("pageCount", () => {
   });
 });
 
-describe.skip("Pager", () => {
+describe("Pager", () => {
   it("shows the page and moves to the neighbouring ones", () => {
     const onChange = vi.fn();
     render(<Pager page={2} pageCount={5} onChange={onChange} />);

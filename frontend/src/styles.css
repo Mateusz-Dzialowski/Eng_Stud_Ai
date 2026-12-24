@@ -95,7 +95,7 @@ body {
 
 .tab-nav {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 8px;
   margin-bottom: 16px;
 }
@@ -354,18 +354,59 @@ body {
   font-size: 0.9rem;
 }
 
+/* Fixed column widths: long texts wrap inside their cell and never widen the page. */
+.words-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.words-table th,
+.words-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.words-table th {
+  background: var(--surface-alt);
+}
+
+.words-table th:nth-child(1) {
+  width: 28%;
+}
+
+.words-table th:nth-child(2) {
+  width: 30%;
+}
+
+.words-table td:first-child {
+  font-weight: 600;
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+}
+
 @media (max-width: 560px) {
-  /* Six columns: three tabs in the first row, two wider ones in the second. */
+  /* Two rows of three tabs. */
   .tab-nav {
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(3, 1fr);
   }
 
-  .tab-btn {
-    grid-column: span 2;
+  .words-table {
+    font-size: 0.9rem;
   }
 
-  .tab-btn:nth-child(n + 4) {
-    grid-column: span 3;
+  .words-table th,
+  .words-table td {
+    padding: 6px 4px;
   }
 
   .import-row {

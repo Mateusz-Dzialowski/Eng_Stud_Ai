@@ -61,8 +61,7 @@ const click = (name: string) => fireEvent.click(screen.getByRole("button", { nam
 const rows = () => screen.getAllByRole("row").slice(1);
 const headers = () => screen.getAllByRole("columnheader").map((cell) => cell.textContent);
 
-// Skipped until the implementation commit.
-describe.skip("WordsTab", () => {
+describe("WordsTab", () => {
   it("shows the saved words in a table", async () => {
     const listWords = pagesOf(3);
     render(<WordsTab api={apiWith(listWords)} />);
@@ -190,7 +189,7 @@ describe.skip("WordsTab", () => {
   });
 });
 
-describe.skip("Words tab in App", () => {
+describe("Words tab in App", () => {
   const tabNames = () => screen.getAllByRole("tab").map((tab) => tab.textContent);
 
   it("is the third tab, between Cards and Grammar", async () => {
@@ -216,7 +215,7 @@ describe.skip("Words tab in App", () => {
   });
 });
 
-describe.skip("ApiClient.listWords", () => {
+describe("ApiClient.listWords", () => {
   it("asks for one page", async () => {
     const page = { total: 30, cards: [card(1)] };
     const fetchMock = vi.fn<FetchLike>(async () => new Response(JSON.stringify(page)));

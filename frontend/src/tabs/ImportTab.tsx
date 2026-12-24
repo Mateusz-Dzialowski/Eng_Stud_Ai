@@ -10,7 +10,13 @@ import { useT } from "../i18n/language";
 import { errorMessage, type UiMessage } from "../i18n/messages";
 import { MAX_PDF_BYTES, openPdf, PdfImportError, type PdfTextDocument } from "../pdfText";
 import type { ApiClient, BulkCardInput, TranslationItem } from "../types";
-import { extractVocabulary, parseWordList, splitCardBatches } from "../vocabImport";
+import {
+  extractVocabulary,
+  hasPolishLetters,
+  parseWordList,
+  splitCardBatches,
+} from "../vocabImport";
+import { PAGE_SIZE, pageCount, Pager } from "./Pager";
 
 export type ImportMode = "file" | "text" | "list";
 
@@ -141,6 +147,10 @@ function decodeText(data: ArrayBuffer): string {
 /**
  * Vocabulary import tab: PDF/.txt file, pasted text or word list -> review list -> flashcards.
  * - Words that already have a card are hidden (findKnownFronts).
+ * - For a text with Polish letters, words that the server does not know as English
+ *   (checkEnglishWords) go to the end of the list and are marked. Likely names are not checked.
+ *   When the check fails, the list is built without it.
+ * - The review list is shown in pages of PAGE_SIZE words.
  * - A repeated "Review words" adds only new words to an unsaved word-list review.
  * - "Translate" fills only empty meanings of the selected words, at most 12 per request.
  * - "Save" sends selected words with a meaning in batches (splitCardBatches); saved and skipped
@@ -248,6 +258,31 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
       for (const front of found) known.add(front.toLowerCase());
     }
     const unknown = candidates.filter((candidate) => !known.has(candidate.word.toLowerCase()));
+    let english: Set<string> | null = null;
+    // Likely names are not checked: they are marked already and no dictionary has them all.
+    const toCheck = unknown
+      .filter(({ word, likelyName }) => !likelyName && fitsBytes(word, MAX_FRONT_BYTES))
+      .map(({ word }) => word);
+    // At most 300 candidates, so one request (limit 500) is enough.
+    if (toCheck.length > 0 && hasPolishLetters(content)) {
+      try {
+        english = new Set(await api.checkEnglishWords(toCheck));
+      } catch {
+        // The filter is only a help: without it the import works as before.
+      }
+      if (signal.aborted) return;
+    }
+    const foreign = new Set(english ? toCheck.filter((word) => !english.has(word)) : []);
+    const reviewItems = unknown.map(({ word, example, likelyName }) => ({
+      front: word,
+      back: "",
+      example,
+      selected: false,
+      likelyName,
+      maybeForeign: foreign.has(word),
+    }));
+    // The sort is stable, so the words keep their order within both groups.
+    reviewItems.sort((a, b) => Number(a.maybeForeign) - Number(b.maybeForeign));
     const checked = candidates.length;
     const knownCount = checked - unknown.length;
     const summary: UiMessage = {
@@ -261,14 +296,8 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
       },
     };
     patch({
-      items: unknown.map(({ word, example, likelyName }) => ({
-        front: word,
-        back: "",
-        example,
-        selected: false,
-        likelyName,
-        maybeForeign: false,
-      })),
+      items: reviewItems,
+      page: 1,
       source,
       busy: null,
       status: summary,
@@ -336,6 +365,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
     const skippedNumbers = skippedLines.join(", ");
     patch({
       items: [...unique.values()],
+      page: 1,
       source: "word-list",
       // Only the lines that need a correction stay in the field.
       wordList: skippedLines.map((n) => lines[n - 1]?.replace(/\r$/, "") ?? "").join("\n"),
@@ -424,6 +454,11 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
       patch({ busy: null, error: errorMessage(reason) });
     }
   }
+
+  // Words that left the list may have taken the last page with them.
+  const pages = pageCount(items.length, PAGE_SIZE);
+  const page = Math.min(session.page, pages);
+  const pageItems = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const idle = busy === null;
   const saving = busy === "save";
@@ -576,7 +611,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
       {items.length > 0 && (
         <>
           <ul className="import-list">
-            {items.map((item) => (
+            {pageItems.map((item) => (
               <li key={item.front} className="import-row">
                 <div className="row">
                   <input
@@ -592,6 +627,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
                     {item.front}
                   </span>
                   {item.likelyName && <span className="muted">{t.import.likelyName}</span>}
+                  {item.maybeForeign && <span className="muted">{t.import.maybeForeign}</span>}
                 </div>
                 <input
                   type="text"
@@ -616,6 +652,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
               </li>
             ))}
           </ul>
+          <Pager page={page} pageCount={pages} onChange={(next) => patch({ page: next })} />
 
           {selected.length > MANY_SELECTED && (
             <div className="status-warn">
