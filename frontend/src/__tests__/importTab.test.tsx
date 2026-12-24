@@ -109,8 +109,8 @@ describe("ImportTab", () => {
     expect(api.createCards.mock.calls[0]![0]).toEqual({
       source: expect.any(String),
       cards: [
-        { front: "river", back: "pl-river", example: "The river flows." },
-        { front: "flows", back: "płynie", example: "The river flows." },
+        { front: "river", back: "pl-river" },
+        { front: "flows", back: "płynie" },
       ],
     });
     expect(checkbox("river")).toBeNull();
@@ -272,7 +272,7 @@ describe("ImportTab review fixes", () => {
   });
 });
 
-describe.skip("ImportTab without examples", () => {
+describe("ImportTab without examples", () => {
   const exampleField = () => screen.queryByRole("textbox", { name: /^Example/ });
 
   it("has no example field for words from a text", async () => {

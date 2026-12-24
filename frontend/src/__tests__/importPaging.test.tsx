@@ -481,7 +481,7 @@ describe("ImportTab selects all words", () => {
     expect(checkbox(all[1]!)!.checked).toBe(true);
   });
 
-  it("does not change meanings or examples", async () => {
+  it("does not change meanings", async () => {
     render(<ImportTab api={createMockApi().api} />);
     await reviewList("river - rzeka - The river flows.\nflows");
     const values = () =>

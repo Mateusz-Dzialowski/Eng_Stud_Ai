@@ -65,7 +65,6 @@ export const en = {
     empty: "No saved words yet.",
     word: "Word",
     meaning: "Meaning",
-    example: "Example",
   },
   pager: {
     /** Accessible name of the bar. */
@@ -135,7 +134,6 @@ export const en = {
     showForeign: (count: number) => `Show words that may not be English (${count})`,
     meaningOf: (word: string) => `Meaning of ${word}`,
     meaning: "Meaning",
-    exampleFor: (word: string) => `Example for ${word}`,
     manySelected: (count: number) =>
       `${count} words selected. That is a lot to learn at once.`,
     withoutMeaning: (count: number) =>
@@ -262,7 +260,6 @@ export const pl: Dictionary = {
     empty: "Nie masz jeszcze zapisanych słówek.",
     word: "Słówko",
     meaning: "Znaczenie",
-    example: "Przykład",
   },
   pager: {
     label: "Strony",
@@ -337,7 +334,6 @@ export const pl: Dictionary = {
     showForeign: (count) => `Pokaż słowa, które mogą nie być angielskie (${count})`,
     meaningOf: (word) => `Znaczenie: ${word}`,
     meaning: "Znaczenie",
-    exampleFor: (word) => `Przykład: ${word}`,
     manySelected: (count) =>
       `Zaznaczono ${count} ${polishPlural(count, "słówko", "słówka", "słówek")}. ` +
       "To dużo naraz.",

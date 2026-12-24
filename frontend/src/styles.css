@@ -349,11 +349,6 @@ body {
   overflow-wrap: anywhere;
 }
 
-.import-example {
-  grid-column: 1 / -1;
-  font-size: 0.9rem;
-}
-
 /* Fixed column widths: long texts wrap inside their cell and never widen the page. */
 .words-table {
   width: 100%;
@@ -375,11 +370,7 @@ body {
 }
 
 .words-table th:nth-child(1) {
-  width: 28%;
-}
-
-.words-table th:nth-child(2) {
-  width: 30%;
+  width: 40%;
 }
 
 .words-table td:first-child {

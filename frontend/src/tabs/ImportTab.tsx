@@ -24,7 +24,10 @@ export type ImportMode = "file" | "text" | "list";
 export interface ReviewItem {
   front: string;
   back: string;
+  /** Saved with the card: the third field of a word-list line, "" for a file or a text. */
   example: string;
+  /** Sentence sent with a translation request to get a better meaning; not saved. */
+  context: string;
   selected: boolean;
   likelyName: boolean;
   /**
@@ -292,7 +295,8 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
     const reviewItems = unknown.map(({ word, example, likelyName }) => ({
       front: word,
       back: "",
-      example,
+      example: "",
+      context: example,
       selected: false,
       likelyName,
       maybeForeign: foreign.has(word),
@@ -372,6 +376,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
           front,
           back,
           example,
+          context: example,
           selected: true,
           likelyName: false,
           maybeForeign: false,
@@ -411,8 +416,8 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
     }
     const request: TranslationItem[] = translatable
       .slice(0, MAX_TRANSLATE_ITEMS)
-      .map(({ front, example }) =>
-        example ? { word: front, context: example } : { word: front }
+      .map(({ front, context }) =>
+        context ? { word: front, context } : { word: front }
       );
     patch({ busy: "translate", status: skippedMessage, error: null });
     try {
@@ -678,16 +683,6 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
                   value={item.back}
                   disabled={saving}
                   onChange={(event) => updateItem(item.front, { back: event.target.value })}
-                />
-                <input
-                  type="text"
-                  className="input import-example"
-                  lang="en"
-                  aria-label={t.import.exampleFor(item.front)}
-                  placeholder={t.common.exampleOptional}
-                  value={item.example}
-                  disabled={saving}
-                  onChange={(event) => updateItem(item.front, { example: event.target.value })}
                 />
               </li>
             ))}
