@@ -28,8 +28,7 @@ function sentence(text: string, word: string, maxBytes = 160) {
   return sentenceAround(tokens, range, maxBytes);
 }
 
-// Skipped until the implementation in the next commit.
-describe.skip("utf8Length", () => {
+describe("utf8Length", () => {
   it.each([
     ["", 0],
     ["cat", 3],
@@ -40,7 +39,7 @@ describe.skip("utf8Length", () => {
   });
 });
 
-describe.skip("phraseText", () => {
+describe("phraseText", () => {
   it.each([
     ["I don’t know.", "don’t", "don't"],
     ["A well-known song.", "well-known", "well-known"],
@@ -56,7 +55,7 @@ describe.skip("phraseText", () => {
   });
 });
 
-describe.skip("extendRange", () => {
+describe("extendRange", () => {
   it("returns the range with the next or previous word", () => {
     const { tokens, range } = select("Never give up", "give");
 
@@ -101,7 +100,7 @@ describe.skip("extendRange", () => {
   });
 });
 
-describe.skip("sentenceAround", () => {
+describe("sentenceAround", () => {
   it.each([".", "!", "?", "…"])("ends a sentence at %j", (end) => {
     const text = `The cat sleeps${end} The dog barks${end} The bird sings${end}`;
 

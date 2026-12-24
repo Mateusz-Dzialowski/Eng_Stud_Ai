@@ -259,12 +259,19 @@ body {
   font: inherit;
   cursor: pointer;
   border-radius: 4px;
+  /* No double-tap zoom when words are tapped quickly on a phone. */
+  touch-action: manipulation;
 }
 
 .word-token:hover,
 .word-token:focus-visible {
   background: var(--surface-alt);
   text-decoration: underline;
+}
+
+.word-token[aria-pressed="true"] {
+  background: var(--surface-alt);
+  box-shadow: inset 0 -2px 0 currentColor;
 }
 
 .import-modes {

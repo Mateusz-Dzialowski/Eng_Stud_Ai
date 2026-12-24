@@ -107,8 +107,7 @@ async function waitForMeaning(meaning: string) {
 const translatedWords = (api: MockApi) =>
   api.translateWords.mock.calls.flatMap(([items]) => items.map((item) => item.word));
 
-// Skipped until the implementation in the next commit.
-describe.skip("Word meaning in ReadingTab", () => {
+describe("Word meaning in ReadingTab", () => {
   it("looks up the clicked word with its sentence and checks the flashcards", async () => {
     const api = createMockApi();
     await openPassage(api);

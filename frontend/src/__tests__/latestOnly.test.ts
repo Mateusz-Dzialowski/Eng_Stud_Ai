@@ -31,8 +31,7 @@ function setup() {
   };
 }
 
-// Skipped until the implementation in the next commit.
-describe.skip("createLatestOnly", () => {
+describe("createLatestOnly", () => {
   it("runs one task at a time and skips replaced requests", async () => {
     const { runner, onSettled, startedQueries, finish } = setup();
 
