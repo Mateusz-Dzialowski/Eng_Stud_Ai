@@ -8,6 +8,12 @@ ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 TEST_BIN="$ROOT_DIR/build/engstud_tests"
 TEST_DB="$ROOT_DIR/tmp/test_engstud.db"
 
+if [ ! -x "$TEST_BIN" ]; then
+  echo "Missing test binary: $TEST_BIN" >&2
+  echo "Build it first (from the repository root): cmake -S . -B build && cmake --build build" >&2
+  exit 1
+fi
+
 mkdir -p "$ROOT_DIR/tmp"
 rm -f "$TEST_DB" "$TEST_DB-wal" "$TEST_DB-shm" "$TEST_DB-journal"
 

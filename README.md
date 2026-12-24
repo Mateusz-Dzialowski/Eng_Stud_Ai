@@ -106,43 +106,79 @@ Anyone who obtains `ca.key` can issue certificates that your devices will trust,
 
 ### 4. Build
 
+One command builds the backend and the frontend, then starts the server. Use it the first time and after every code update:
+
+```sh
+# --build: configure and compile the backend, build the frontend, then start
+./scripts/run_server.sh --build
+```
+
+It installs the frontend packages only when `frontend/node_modules` is missing. If an update changed them, run `npm --prefix frontend ci` first (`ci` reinstalls exactly the versions from `package-lock.json`).
+
+To build without starting the server:
+
 ```sh
 # -S .: source directory; -B build: output directory for the build files
 cmake -S . -B build
 
-# --build build: compile everything configured in build/
-cmake --build build
+# --build build: compile everything configured in build/; -j 4: four jobs at once
+cmake --build build -j 4
 
 # --prefix frontend: run npm inside the frontend/ directory
-npm --prefix frontend install
+npm --prefix frontend ci
 npm --prefix frontend run build
 ```
 
 ### 5. Run
 
+When nothing has changed since the last build:
+
 ```sh
 ./scripts/run_server.sh
 ```
 
-The script listens on `0.0.0.0:8443` and stores data in `data/engstud.db`. Open:
+The script listens on `0.0.0.0:8443`, stores data in `data/engstud.db` and prints which database it uses. Open:
 
 - `https://localhost:8443` on the same computer
 - `https://<YOUR_LAN_IP>:8443` from another device on the same network
 
 Stop the server with `Ctrl+C`.
 
-Options added after the script name override its defaults:
+To try things out without touching your real flashcards:
+
+```sh
+# --try: use the separate database tmp/try.db
+./scripts/run_server.sh --try
+```
+
+The script's own options are `--build`, `--try` and `--help` (or `-h`). Other options are passed to the server and override the defaults:
 
 ```sh
 # --port: listen on a different HTTPS port
 ./scripts/run_server.sh --port 9443
 ```
 
-To list all options (`--host`, `--port`, `--cert`, `--key`, `--static-dir`, `--db`, `--llm-endpoint`, `--llm-model`):
+In an additional git worktree without its own certificates, the script uses `certs/` from the main checkout.
+
+To list all server options (`--host`, `--port`, `--cert`, `--key`, `--static-dir`, `--db`, `--llm-endpoint`, `--llm-model`):
 
 ```sh
 # --help: print usage and exit (must be the only argument)
 ./build/engstud_server --help
+```
+
+#### Without the script
+
+After a build, this command does the same as `./scripts/run_server.sh` when run from the repository root:
+
+```sh
+# --host: address to listen on (0.0.0.0 means all network interfaces)
+# --port: HTTPS port
+# --cert: server certificate
+# --key: private key of the server certificate
+# --static-dir: directory with the built frontend
+# --db: SQLite database file
+./build/engstud_server --host 0.0.0.0 --port 8443 --cert certs/server.crt --key certs/server.key --static-dir frontend/dist --db data/engstud.db
 ```
 
 ### 6. Free the memory afterwards
