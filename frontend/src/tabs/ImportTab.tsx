@@ -6,7 +6,9 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import { MAX_PDF_BYTES, openPdf, type PdfTextDocument } from "../pdfText";
+import { useT } from "../i18n/language";
+import { errorMessage, type UiMessage } from "../i18n/messages";
+import { MAX_PDF_BYTES, openPdf, PdfImportError, type PdfTextDocument } from "../pdfText";
 import type { ApiClient, BulkCardInput, TranslationItem } from "../types";
 import { extractVocabulary, parseWordList, splitCardBatches } from "../vocabImport";
 
@@ -42,8 +44,8 @@ export interface ImportSession {
   /** Operation in progress, or null when idle. */
   busy: "read" | "translate" | "save" | null;
   /** Last result shown to the learner, e.g. "Saved 2, skipped 0". */
-  status: string | null;
-  error: string | null;
+  status: UiMessage | null;
+  error: UiMessage | null;
 }
 
 export const EMPTY_IMPORT_SESSION: ImportSession = {
@@ -67,11 +69,7 @@ export interface ImportTabProps {
   openPdfImpl?: typeof openPdf;
 }
 
-const MODES: { id: ImportMode; label: string }[] = [
-  { id: "file", label: "File" },
-  { id: "text", label: "Text" },
-  { id: "list", label: "Word list" },
-];
+const MODES: ImportMode[] = ["file", "text", "list"];
 
 const DEFAULT_LAST_PAGE = 20;
 const MAX_PAGES_PER_EXTRACTION = 30;
@@ -115,10 +113,6 @@ function toCard({ front, back, example }: ReviewItem): BulkCardInput {
  */
 const readers = new WeakMap<Dispatch<SetStateAction<ImportSession>>, AbortController>();
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : "Something went wrong";
-}
-
 function closeDocument(document: PdfTextDocument | undefined) {
   // A failure to release the document is of no interest to the learner.
   void document?.close().catch(() => {});
@@ -144,6 +138,7 @@ function decodeText(data: ArrayBuffer): string {
  * - All imported and model text is rendered as plain text.
  */
 export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTabProps) {
+  const t = useT();
   const localState = useState(EMPTY_IMPORT_SESSION);
   const [session, setSession] = sessionState ?? localState;
   const { mode, text, wordList, pdf, textFile, items, busy, status, error } = session;
@@ -199,7 +194,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
       const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
       // Checked before reading, so that a huge file is never loaded into memory.
       if (isPdf && file.size > MAX_PDF_BYTES) {
-        throw new Error("The PDF file is too large");
+        throw new PdfImportError("too-large", "The PDF file is too large");
       }
       const data = await file.arrayBuffer();
       if (signal.aborted) return;
@@ -222,12 +217,17 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
         busy: null,
       });
     } catch (reason) {
-      if (!signal.aborted) patch({ busy: null, error: errorText(reason) });
+      if (!signal.aborted) patch({ busy: null, error: errorMessage(reason) });
     }
   }
 
   /** Builds the review list from a text, leaving out the words that already have a card. */
-  async function reviewText(content: string, source: string, signal: AbortSignal, note: string) {
+  async function reviewText(
+    content: string,
+    source: string,
+    signal: AbortSignal,
+    note: UiMessage | null
+  ) {
     const { candidates, totalUnique } = extractVocabulary(content);
     const fronts = candidates.map((candidate) => candidate.word);
     const known = new Set<string>();
@@ -237,11 +237,18 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
       for (const front of found) known.add(front.toLowerCase());
     }
     const unknown = candidates.filter((candidate) => !known.has(candidate.word.toLowerCase()));
-    const parts = [
-      `Unique words: ${totalUnique}`,
-      `already have a card: ${candidates.length - unknown.length}`,
-    ];
-    if (totalUnique > candidates.length) parts.push(`checked the first ${candidates.length}`);
+    const checked = candidates.length;
+    const knownCount = checked - unknown.length;
+    const summary: UiMessage = {
+      text: (t) => {
+        const parts = [
+          t.import.uniqueWords(totalUnique),
+          t.import.alreadyHaveCard(knownCount),
+        ];
+        if (totalUnique > checked) parts.push(t.import.checkedFirst(checked));
+        return `${parts.join(", ")}.${note ? ` ${note.text(t)}` : ""}`;
+      },
+    };
     patch({
       items: unknown.map(({ word, example, likelyName }) => ({
         front: word,
@@ -252,16 +259,16 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
       })),
       source,
       busy: null,
-      status: `${parts.join(", ")}.${note}`,
+      status: summary,
     });
   }
 
   async function findInText(content: string, source: string) {
     const signal = startReading();
     try {
-      await reviewText(content, source, signal, "");
+      await reviewText(content, source, signal, null);
     } catch (reason) {
-      if (!signal.aborted) patch({ busy: null, error: errorText(reason) });
+      if (!signal.aborted) patch({ busy: null, error: errorMessage(reason) });
     }
   }
 
@@ -273,21 +280,22 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
       firstPage <= lastPage &&
       lastPage <= document.pageCount;
     if (!valid) {
-      patch({ error: `Choose a page range between 1 and ${document.pageCount}` });
+      const { pageCount } = document;
+      patch({ error: { text: (t) => t.import.pageRange(pageCount) } });
       return;
     }
     const last = Math.min(lastPage, firstPage + MAX_PAGES_PER_EXTRACTION - 1);
-    const note =
+    const note: UiMessage | null =
       last < lastPage
-        ? ` Read pages ${firstPage}-${last} only (${MAX_PAGES_PER_EXTRACTION} pages at a time).`
-        : "";
+        ? { text: (t) => t.import.pagesLimit(firstPage, last, MAX_PAGES_PER_EXTRACTION) }
+        : null;
     const signal = startReading();
     try {
       const result = await document.extractText({ firstPage, lastPage: last, signal });
       if (signal.aborted) return;
       await reviewText(result.text, name, signal, note);
     } catch (reason) {
-      if (!signal.aborted) patch({ busy: null, error: errorText(reason) });
+      if (!signal.aborted) patch({ busy: null, error: errorMessage(reason) });
     }
   }
 
@@ -306,12 +314,14 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
       }
     }
     const lines = wordList.split("\n");
+    const skippedNumbers = skippedLines.join(", ");
     patch({
       items: [...unique.values()],
       source: "word-list",
       // Only the lines that need a correction stay in the field.
       wordList: skippedLines.map((n) => lines[n - 1]?.replace(/\r$/, "") ?? "").join("\n"),
-      status: skippedLines.length > 0 ? `Skipped lines: ${skippedLines.join(", ")}` : null,
+      status:
+        skippedLines.length > 0 ? { text: (t) => t.import.skippedLines(skippedNumbers) } : null,
       error: null,
     });
   }
@@ -325,10 +335,9 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
 
   async function translate() {
     const tooLong = untranslated.filter((item) => !translatable.includes(item));
-    const skippedMessage =
-      tooLong.length > 0
-        ? `Too long to translate: ${tooLong.map((item) => item.front).join(", ")}`
-        : null;
+    const tooLongWords = tooLong.map((item) => item.front).join(", ");
+    const skippedMessage: UiMessage | null =
+      tooLong.length > 0 ? { text: (t) => t.import.tooLongTranslate(tooLongWords) } : null;
     if (translatable.length === 0) {
       patch({ status: null, error: skippedMessage });
       return;
@@ -353,7 +362,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
         ),
       }));
     } catch (reason) {
-      patch({ busy: null, error: errorText(reason) });
+      patch({ busy: null, error: errorMessage(reason) });
     }
   }
 
@@ -361,10 +370,9 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
     const sent = saveable.filter((item) => fitsCardLimits(toCard(item)));
     const cards = sent.map(toCard);
     const tooLong = saveable.filter((item) => !sent.includes(item));
-    const skippedMessage =
-      tooLong.length > 0
-        ? `Too long to save: ${tooLong.map((item) => item.front).join(", ")}`
-        : null;
+    const tooLongWords = tooLong.map((item) => item.front).join(", ");
+    const skippedMessage: UiMessage | null =
+      tooLong.length > 0 ? { text: (t) => t.import.tooLongSave(tooLongWords) } : null;
     const source = Array.from(session.source).slice(0, MAX_SOURCE_CHARS).join("");
     patch({ busy: "save", status: skippedMessage, error: null });
     let created = 0;
@@ -378,8 +386,14 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
         // Batches keep the order of the cards, so this is the part that was just sent.
         const done = new Set(sent.slice(offset, offset + batch.length).map((item) => item.front));
         offset += batch.length;
-        const saved = `Saved ${created}, skipped ${skipped}`;
-        const message = skippedMessage ? `${saved}. ${skippedMessage}` : saved;
+        // Copies, because the message is built later, when the counters may have grown.
+        const counts = { created, skipped };
+        const message: UiMessage = {
+          text: (t) => {
+            const saved = t.import.saved(counts.created, counts.skipped);
+            return skippedMessage ? `${saved}. ${skippedMessage.text(t)}` : saved;
+          },
+        };
         setSession((s) => ({
           ...s,
           items: s.items.filter((item) => !done.has(item.front)),
@@ -388,7 +402,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
       }
       patch({ busy: null });
     } catch (reason) {
-      patch({ busy: null, error: errorText(reason) });
+      patch({ busy: null, error: errorMessage(reason) });
     }
   }
 
@@ -398,8 +412,8 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
   return (
     <section className="panel stack">
       <fieldset className="import-modes">
-        <legend className="muted">Import from</legend>
-        {MODES.map(({ id, label }) => (
+        <legend className="muted">{t.import.importFrom}</legend>
+        {MODES.map((id) => (
           <label key={id} className="import-mode">
             <input
               type="radio"
@@ -407,7 +421,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
               checked={mode === id}
               onChange={() => patch({ mode: id })}
             />
-            {label}
+            {t.import.modes[id]}
           </label>
         ))}
       </fieldset>
@@ -415,7 +429,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
       {mode === "file" && (
         <div className="stack">
           <label className="stack">
-            Choose file
+            {t.import.chooseFile}
             <input
               type="file"
               className="input"
@@ -427,14 +441,13 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
           {pdf && (
             <>
               <div className="muted">
-                {pdf.name}: {pdf.document.pageCount}{" "}
-                {pdf.document.pageCount === 1 ? "page" : "pages"}
+                {t.import.pageCount(pdf.name, pdf.document.pageCount)}
               </div>
               <div className="row">
                 {(
                   [
-                    ["firstPage", "First page"],
-                    ["lastPage", "Last page"],
+                    ["firstPage", t.import.firstPage],
+                    ["lastPage", t.import.lastPage],
                   ] as const
                 ).map(([field, label]) => (
                   <label key={field} className="row">
@@ -469,7 +482,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
                     : textFile && findInText(textFile.content, textFile.name))
                 }
               >
-                Find words
+                {t.import.findWords}
               </button>
             </div>
           )}
@@ -480,8 +493,8 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
         <div className="stack">
           <textarea
             className="textarea"
-            aria-label="English text"
-            placeholder="Paste an English text"
+            aria-label={t.import.englishTextLabel}
+            placeholder={t.import.englishTextPlaceholder}
             value={text}
             onChange={(event) => patch({ text: event.target.value })}
           />
@@ -492,7 +505,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
               disabled={!idle || !text.trim()}
               onClick={() => void findInText(text, "text")}
             >
-              Find words
+              {t.import.findWords}
             </button>
           </div>
         </div>
@@ -502,8 +515,8 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
         <div className="stack">
           <textarea
             className="textarea"
-            aria-label="Word list"
-            placeholder={"One word per line: apple - jabłko"}
+            aria-label={t.import.wordListLabel}
+            placeholder={t.import.wordListPlaceholder}
             value={wordList}
             onChange={(event) => patch({ wordList: event.target.value })}
           />
@@ -514,7 +527,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
               disabled={!idle || !wordList.trim()}
               onClick={reviewWordList}
             >
-              Review words
+              {t.import.reviewWords}
             </button>
           </div>
         </div>
@@ -522,21 +535,21 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
 
       {busy === "read" && (
         <div className="row">
-          <span className="muted">Reading...</span>
+          <span className="muted">{t.import.reading}</span>
           <button type="button" className="btn" onClick={cancelReading}>
-            Cancel
+            {t.common.cancel}
           </button>
         </div>
       )}
 
       {status !== null && (
         <div className="muted" role="status">
-          {status}
+          {status.text(t)}
         </div>
       )}
       {error !== null && (
         <div className="error-banner" role="alert">
-          {error}
+          {error.text(t)}
         </div>
       )}
 
@@ -548,7 +561,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
                 <div className="row">
                   <input
                     type="checkbox"
-                    aria-label={`Select ${item.front}`}
+                    aria-label={t.import.select(item.front)}
                     checked={item.selected}
                     disabled={saving}
                     onChange={(event) =>
@@ -556,13 +569,13 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
                     }
                   />
                   <span className="import-word">{item.front}</span>
-                  {item.likelyName && <span className="muted">(likely a name)</span>}
+                  {item.likelyName && <span className="muted">{t.import.likelyName}</span>}
                 </div>
                 <input
                   type="text"
                   className="input"
-                  aria-label={`Meaning of ${item.front}`}
-                  placeholder="Meaning"
+                  aria-label={t.import.meaningOf(item.front)}
+                  placeholder={t.import.meaning}
                   value={item.back}
                   disabled={saving}
                   onChange={(event) => updateItem(item.front, { back: event.target.value })}
@@ -570,8 +583,8 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
                 <input
                   type="text"
                   className="input import-example"
-                  aria-label={`Example for ${item.front}`}
-                  placeholder="Example (optional)"
+                  aria-label={t.import.exampleFor(item.front)}
+                  placeholder={t.common.exampleOptional}
                   value={item.example}
                   disabled={saving}
                   onChange={(event) => updateItem(item.front, { example: event.target.value })}
@@ -582,12 +595,12 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
 
           {selected.length > MANY_SELECTED && (
             <div className="status-warn">
-              {selected.length} words selected. That is a lot to learn at once.
+              {t.import.manySelected(selected.length)}
             </div>
           )}
           {untranslated.length > 0 && (
             <div className="muted">
-              Selected words without a meaning: {untranslated.length}. They will not be saved.
+              {t.import.withoutMeaning(untranslated.length)}
             </div>
           )}
 
@@ -599,8 +612,8 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
               onClick={() => void translate()}
             >
               {translatable.length > MAX_TRANSLATE_ITEMS
-                ? `Translate next ${MAX_TRANSLATE_ITEMS}`
-                : "Translate"}
+                ? t.import.translateNext(MAX_TRANSLATE_ITEMS)
+                : t.import.translate}
             </button>
             <button
               type="button"
@@ -608,10 +621,10 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
               disabled={!idle || saveable.length === 0}
               onClick={() => void save()}
             >
-              Save
+              {t.import.save}
             </button>
-            {busy === "translate" && <span className="muted">Translating...</span>}
-            {saving && <span className="muted">Saving...</span>}
+            {busy === "translate" && <span className="muted">{t.import.translating}</span>}
+            {saving && <span className="muted">{t.import.saving}</span>}
           </div>
         </>
       )}

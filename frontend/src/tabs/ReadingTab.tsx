@@ -7,6 +7,8 @@ import {
   type FormEvent,
   type SetStateAction,
 } from "react";
+import { useT } from "../i18n/language";
+import { errorMessage, type UiMessage } from "../i18n/messages";
 import { createLatestOnly } from "../latestOnly";
 import { splitPassageForDisplay, tokenizeChunk, type TextToken } from "../readingChunks";
 import type { ApiClient, ReadingPassage, TranslationResult } from "../types";
@@ -54,10 +56,6 @@ interface LookupQuery {
   context: string;
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 function toMeaning(
   result: { ok: true; value: TranslationResult } | { ok: false; error: unknown }
 ): MeaningState {
@@ -65,7 +63,7 @@ function toMeaning(
   const back = result.value.translations[0]?.back.trim();
   return back
     ? { status: "ready", back }
-    : { status: "error", message: "The model did not return a meaning." };
+    : { status: "error", message: { text: (t) => t.reading.noMeaning } };
 }
 
 /**
@@ -76,6 +74,7 @@ function toMeaning(
  *   learner extend it to a phrase and save it as a flashcard (source: "reading").
  */
 export function ReadingTab({ api, draftState }: ReadingTabProps) {
+  const t = useT();
   const [passages, setPassages] = useState<ReadingPassage[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [selection, setSelection] = useState<WordSelection | null>(null);
@@ -84,7 +83,7 @@ export function ReadingTab({ api, draftState }: ReadingTabProps) {
   const [knownKey, setKnownKey] = useState<number | null>(null);
   const lastKey = useRef(0);
   const translator = useRef<{ request(query: LookupQuery): void } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiMessage | null>(null);
   const [adding, setAdding] = useState(false);
   const localDraftState = useState(EMPTY_READING_DRAFT);
   const [{ title, level, body }, setDraft] = draftState ?? localDraftState;
@@ -197,7 +196,7 @@ export function ReadingTab({ api, draftState }: ReadingTabProps) {
     event.preventDefault();
     const input = { title: title.trim(), level: level.trim(), body: body.trim() };
     if (!input.title || !input.body) {
-      setError("Title and passage text are required.");
+      setError({ text: (t) => t.reading.titleBodyRequired });
       return;
     }
     setAdding(true);
@@ -218,7 +217,7 @@ export function ReadingTab({ api, draftState }: ReadingTabProps) {
     <section className="panel stack">
       {error !== null && (
         <div className="error-banner" role="alert">
-          {error}
+          {error.text(t)}
         </div>
       )}
 
@@ -239,7 +238,7 @@ export function ReadingTab({ api, draftState }: ReadingTabProps) {
       {passage && (
         <article className="card-box stack">
           <h3>{passage.title}</h3>
-          <p className="muted">Click a word to see its meaning and save it as a flashcard.</p>
+          <p className="muted">{t.reading.clickWordHint}</p>
           {chunks.map((tokens, chunkIndex) => (
             <div key={`${passage.id}-${chunkIndex}`} className="stack">
               <p style={{ whiteSpace: "pre-wrap" }}>
@@ -271,8 +270,8 @@ export function ReadingTab({ api, draftState }: ReadingTabProps) {
       )}
 
       <form className="stack" onSubmit={(event) => void addPassage(event)}>
-        <h3>New passage</h3>
-        <label htmlFor="passage-title">Title</label>
+        <h3>{t.reading.newPassage}</h3>
+        <label htmlFor="passage-title">{t.reading.passageTitle}</label>
         <input
           id="passage-title"
           className="input"
@@ -280,14 +279,14 @@ export function ReadingTab({ api, draftState }: ReadingTabProps) {
           value={title}
           onChange={(event) => updateDraft("title", event.target.value)}
         />
-        <label htmlFor="passage-level">Level (optional, e.g. A2, B1, B2)</label>
+        <label htmlFor="passage-level">{t.reading.passageLevel}</label>
         <input
           id="passage-level"
           className="input"
           value={level}
           onChange={(event) => updateDraft("level", event.target.value)}
         />
-        <label htmlFor="passage-body">Passage text</label>
+        <label htmlFor="passage-body">{t.reading.passageText}</label>
         <textarea
           id="passage-body"
           className="textarea"
@@ -296,7 +295,7 @@ export function ReadingTab({ api, draftState }: ReadingTabProps) {
           onChange={(event) => updateDraft("body", event.target.value)}
         />
         <button type="submit" className="btn btn-primary" disabled={adding}>
-          Add passage
+          {t.reading.addPassage}
         </button>
       </form>
     </section>
