@@ -1,5 +1,6 @@
 import type {
   ApiClient,
+  BulkCardsResult,
   Card,
   ChatHistoryItem,
   GrammarQuestion,
@@ -8,6 +9,7 @@ import type {
   NewReadingInput,
   ReadingPassage,
   ReviewCardInput,
+  TranslationResult,
   TutorReply,
 } from "./types";
 
@@ -151,6 +153,15 @@ export function createApiClient(
       requireText(input.title, "Reading title");
       requireText(input.body, "Reading body");
       return request<ReadingPassage>("/api/reading",jsonPost(input));
+    },
+    async findKnownFronts(): Promise<string[]> {
+      throw new Error("Not implemented: findKnownFronts");
+    },
+    async createCards(): Promise<BulkCardsResult> {
+      throw new Error("Not implemented: createCards");
+    },
+    async translateWords(): Promise<TranslationResult> {
+      throw new Error("Not implemented: translateWords");
     },
   };
 }

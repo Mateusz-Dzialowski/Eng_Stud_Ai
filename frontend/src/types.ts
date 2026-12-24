@@ -3,7 +3,7 @@
  * All LLM-generated text must be rendered as plain text only (no dangerouslySetInnerHTML).
  */
 
-export type TabId = "tutor" | "cards" | "grammar" | "reading";
+export type TabId = "tutor" | "cards" | "grammar" | "reading" | "import";
 
 /** Response from GET /api/health. */
 export interface HealthStatus {
@@ -76,6 +76,36 @@ export interface NewReadingInput {
   body: string;
 }
 
+/** One card sent in POST /api/cards/bulk (server limits in UTF-8 bytes: 120 / 240 / 400). */
+export interface BulkCardInput {
+  front: string;
+  back: string;
+  example?: string;
+}
+
+/** Request payload for POST /api/cards/bulk (1..100 cards). */
+export interface BulkCardsInput {
+  source: string;
+  cards: BulkCardInput[];
+}
+
+/** Response from POST /api/cards/bulk; skipped lists the fronts that already existed. */
+export interface BulkCardsResult {
+  created: number;
+  skipped: string[];
+}
+
+/** One word sent in POST /api/vocab/translate (1..12 per request). */
+export interface TranslationItem {
+  word: string;
+  context?: string;
+}
+
+/** Response from POST /api/vocab/translate; words the model did not translate are left out. */
+export interface TranslationResult {
+  translations: { word: string; back: string }[];
+}
+
 /** Client interface injected into components for clean unit testing. */
 export interface ApiClient {
   getHealth(): Promise<HealthStatus>;
@@ -86,4 +116,13 @@ export interface ApiClient {
   generateGrammarQuiz(): Promise<GrammarQuestion>;
   listReadings(limit?: number): Promise<ReadingPassage[]>;
   createReading(input: NewReadingInput): Promise<ReadingPassage>;
+  /**
+   * POST /api/cards/lookup with { fronts } (1..500). Resolves to the "known" array of the
+   * response: the fronts that already have a card, spelled as in the request.
+   */
+  findKnownFronts(fronts: string[]): Promise<string[]>;
+  /** POST /api/cards/bulk with { source, cards } (1..100 cards). */
+  createCards(input: BulkCardsInput): Promise<BulkCardsResult>;
+  /** POST /api/vocab/translate with { items } (1..12). Rejects with status 503 when busy. */
+  translateWords(items: TranslationItem[]): Promise<TranslationResult>;
 }

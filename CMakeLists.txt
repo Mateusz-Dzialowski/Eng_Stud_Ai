@@ -19,6 +19,7 @@ find_package(Threads REQUIRED)
 add_library(engstud_core STATIC
     backend/src/json_util.cpp
     backend/src/study_service.cpp
+    backend/src/vocab_service.cpp
     backend/src/db.cpp
     backend/src/gemma_client.cpp
     backend/src/tls_server.cpp
@@ -57,9 +58,12 @@ add_executable(engstud_tests
     backend/tests/test_main.cpp
     backend/tests/test_json_util.cpp
     backend/tests/test_study_service.cpp
+    backend/tests/test_vocab_service.cpp
     backend/tests/test_db.cpp
+    backend/tests/test_cards_bulk.cpp
     backend/tests/test_gemma_client.cpp
     backend/tests/test_static_path.cpp
+    backend/tests/test_vocab_api.cpp
 )
 target_include_directories(engstud_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/backend/tests

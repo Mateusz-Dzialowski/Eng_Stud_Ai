@@ -16,6 +16,14 @@ int main(int argc, char* argv[]) {
     total_failures += run_test_gemma_client();
     total_failures += run_test_static_path();
 
+    // Vocabulary import (disabled in Commit 1; will be enabled in Commit 2):
+    // total_failures += run_test_vocab_service();
+    // total_failures += run_test_cards_bulk();
+    // total_failures += run_test_vocab_api();
+    (void)&run_test_vocab_service;
+    (void)&run_test_cards_bulk;
+    (void)&run_test_vocab_api;
+
     // Reports failed checks by throwing instead of returning a count.
     try {
         test_api_content_type();

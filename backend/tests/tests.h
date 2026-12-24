@@ -58,6 +58,9 @@ int run_test_study_service();
 int run_test_db(const char* db_path);
 int run_test_gemma_client();
 int run_test_static_path();
+int run_test_vocab_service();
+int run_test_cards_bulk();
+int run_test_vocab_api();
 
 // POST routes under /api must reject a Content-Type other than application/json with 415.
 // Prints each failed check and throws std::runtime_error when at least one failed.

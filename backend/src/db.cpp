@@ -321,6 +321,17 @@ std::int64_t Database::add_card(
     return sqlite3_last_insert_rowid(db_.get());
 }
 
+BulkInsertResult Database::add_cards(
+    std::span<const NewCard> /*cards*/,
+    std::int64_t /*now_utc_sec*/
+) {
+    throw std::logic_error("Database::add_cards: not implemented");
+}
+
+std::vector<std::string> Database::find_known_fronts(std::span<const std::string> /*fronts*/) {
+    throw std::logic_error("Database::find_known_fronts: not implemented");
+}
+
 std::optional<Card> Database::get_card(std::int64_t id) {
     std::lock_guard<std::mutex> lock(mutex_);
     return select_card_unlocked(db_.get(), id);
