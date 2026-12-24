@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { ApiClient, Card } from "../types";
+import { VocabGenerator } from "./VocabGenerator";
 
 export interface CardsTabProps {
   api: ApiClient;
@@ -194,6 +195,9 @@ export function CardsTab({ api }: CardsTabProps) {
           Add card
         </button>
       </form>
+
+      {/* A copy of the query is a new object, so the queue is loaded again. */}
+      <VocabGenerator api={api} onSaved={() => setQuery((current) => ({ ...current }))} />
     </section>
   );
 }

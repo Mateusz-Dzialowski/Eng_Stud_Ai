@@ -4,6 +4,7 @@ import type {
   BulkCardsResult,
   Card,
   ChatHistoryItem,
+  GenerateVocabInput,
   GenerateVocabResult,
   GrammarQuestion,
   HealthStatus,
@@ -189,8 +190,9 @@ export function createApiClient(
       }
       return request<TranslationResult>("/api/vocab/translate", jsonPost({ items }));
     },
-    async generateVocab(): Promise<GenerateVocabResult> {
-      throw new Error("Not implemented: generateVocab");
+    async generateVocab(input: GenerateVocabInput): Promise<GenerateVocabResult> {
+      requireCount(input.count, 10, "Words");
+      return request<GenerateVocabResult>("/api/vocab/generate", jsonPost(input));
     },
   };
 }

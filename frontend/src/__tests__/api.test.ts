@@ -316,8 +316,7 @@ describe("vocab import endpoints", () => {
   });
 });
 
-// Skipped until the implementation is added in the next commit.
-describe.skip("vocab generation endpoint", () => {
+describe("vocab generation endpoint", () => {
   it("generates cards with POST /api/vocab/generate", async () => {
     const result = {
       created: [{ front: "apple", back: "jabłko", example: "I eat an apple." }],
