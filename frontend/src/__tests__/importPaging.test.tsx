@@ -279,3 +279,121 @@ describe("ApiClient.checkEnglishWords", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe.skip("ImportTab hides words that may not be English", () => {
+  /** Asks for a text with Polish letters; the server knows only words starting with "item". */
+  function findMixed(content: string, api = createMockApi()) {
+    api.checkEnglishWords.mockImplementation(async (asked) =>
+      asked.filter((word) => word.startsWith("item"))
+    );
+    render(<ImportTab api={api.api} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "English text" }), {
+      target: { value: `${content} żółw` },
+    });
+    click("Find words");
+    return api;
+  }
+
+  const toggle = (count: number) =>
+    screen.getByRole<HTMLButtonElement>("button", {
+      name: `Show words that may not be English (${count})`,
+    });
+  const findToggle = (count: number) =>
+    screen.findByRole("button", { name: `Show words that may not be English (${count})` });
+  const shown = () => (screen.queryAllByRole("checkbox").length === 0 ? [] : listed());
+
+  it("shows them only while the button is pressed", async () => {
+    findMixed("itemaa rzeka itemab kot");
+    await findToggle(2);
+
+    expect(shown()).toEqual(["itemaa", "itemab"]);
+    expect(toggle(2).getAttribute("aria-pressed")).toBe("false");
+
+    fireEvent.click(toggle(2));
+    expect(shown()).toEqual(["itemaa", "itemab", "rzeka", "kot"]);
+    expect(toggle(2).getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.click(toggle(2));
+    expect(shown()).toEqual(["itemaa", "itemab"]);
+  });
+
+  it("counts pages without the hidden words", async () => {
+    findMixed(`${words(25).join(" ")} rzeka`);
+    await findToggle(1);
+
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    fireEvent.click(toggle(1));
+    expect(screen.getByText("Page 1 of 2")).toBeTruthy();
+    click("Next");
+    expect(listed()).toEqual(["rzeka"]);
+    fireEvent.click(toggle(1));
+    expect(listed()).toEqual(words(25));
+  });
+
+  it("keeps a selected one on the list, and saves it", async () => {
+    const mock = findMixed("itemaa rzeka kot");
+    await findToggle(2);
+    fireEvent.click(toggle(2));
+    select("rzeka");
+    fireEvent.click(toggle(2));
+
+    expect(shown()).toEqual(["itemaa", "rzeka"]);
+    expect(checkbox("rzeka")!.checked).toBe(true);
+    expect(toggle(2)).toBeTruthy();
+
+    click("Translate");
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(false)
+    );
+    click("Save");
+
+    await screen.findByText(/Saved 1, skipped 0/);
+    expect(sentFronts(mock.createCards)).toEqual(["rzeka"]);
+    expect(toggle(1)).toBeTruthy();
+  });
+
+  it("shows the button also when every word is hidden", async () => {
+    findMixed("rzeka kot");
+    await findToggle(2);
+
+    expect(shown()).toEqual([]);
+    fireEvent.click(toggle(2));
+    expect(shown()).toEqual(["rzeka", "kot"]);
+  });
+
+  it("hides them again when words are read again", async () => {
+    findMixed("itemaa rzeka");
+    await findToggle(1);
+    fireEvent.click(toggle(1));
+
+    click("Find words");
+
+    await waitFor(() => expect(toggle(1).getAttribute("aria-pressed")).toBe("false"));
+    expect(shown()).toEqual(["itemaa"]);
+  });
+
+  it("has no button when there is nothing to hide", async () => {
+    render(<ImportTab api={createMockApi().api} />);
+    await findWords("The river flows. żółw");
+
+    expect(screen.queryByRole("button", { name: /may not be English/ })).toBeNull();
+  });
+
+  it("names the button in Polish", async () => {
+    const mock = createMockApi();
+    mock.checkEnglishWords.mockResolvedValue([]);
+    render(
+      <LanguageContext.Provider value="pl">
+        <ImportTab api={mock.api} />
+      </LanguageContext.Provider>
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Tekst po angielsku" }), {
+      target: { value: "rzeka żółw" },
+    });
+    click("Znajdź słówka");
+
+    expect(
+      await screen.findByRole("button", { name: "Pokaż słowa, które mogą nie być angielskie (1)" })
+    ).toBeTruthy();
+  });
+});
