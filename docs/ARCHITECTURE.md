@@ -94,6 +94,7 @@ EngStud_https/
 │   │   ├── study_service.h              # Pure SM-2 logic, quiz validation, prompt budget
 │   │   ├── vocab_service.h              # Translation prompt and output parsing
 │   │   ├── vocab_generator.h            # Word generation prompt, avoid list, output parsing
+│   │   ├── english_words.h              # English dictionary check (macOS word list)
 │   │   ├── llm_client.h                 # ILlmClient interface (easy to mock in tests)
 │   │   ├── gemma_client.h               # Implementation using libcurl + Unix socket
 │   │   ├── db.h                         # SQLite3 (WAL, mutex, prepared statements)
@@ -104,6 +105,7 @@ EngStud_https/
 │   │   ├── study_service.cpp
 │   │   ├── vocab_service.cpp
 │   │   ├── vocab_generator.cpp
+│   │   ├── english_words.cpp
 │   │   ├── gemma_client.cpp
 │   │   ├── db.cpp
 │   │   └── tls_server.cpp
@@ -117,6 +119,7 @@ EngStud_https/
 │       ├── test_vocab_service.cpp
 │       ├── test_vocab_generator.cpp
 │       ├── test_vocab_api.cpp
+│       ├── test_words.cpp
 │       ├── test_gemma_client.cpp
 │       └── test_static_path.cpp
 └── frontend/                            # (Phase 2 — simple React + TypeScript + Vite)
@@ -142,6 +145,8 @@ EngStud_https/
             ├── CardsTab.tsx             # SM-2 flashcards
             ├── VocabGenerator.tsx       # "Generate words" form on the Cards tab
             ├── DeleteCardButton.tsx     # Delete a card, with inline confirmation
+            ├── WordsTab.tsx             # Table of all saved words, in pages
+            ├── Pager.tsx                # Page bar of the Words tab and the import list
             ├── GrammarTab.tsx           # Grammar quizzes
             ├── ReadingTab.tsx           # Reading + meaning of the clicked word or phrase
             ├── WordCardPanel.tsx        # Meaning and card form under the clicked chunk
@@ -159,6 +164,8 @@ EngStud_https/
 | `POST /api/cards` | Add a new flashcard (`front`, `back`, `example`, `source`) |
 | `POST /api/cards/review` | SM-2 review grade (`cardId`, `quality` 0–5) + history entry |
 | `POST /api/cards/delete` | Delete a card (`cardId`); its review history goes with it (`ON DELETE CASCADE`); `404` if unknown |
+| `GET /api/words` | One alphabetical page of all cards and their total number |
+| `POST /api/words/check` | Which of the given words are in the English dictionary; all of them when the file is missing |
 | `POST /api/cards/lookup` | Which of the given fronts already have a card |
 | `POST /api/cards/bulk` | Add many cards, skipping duplicate fronts |
 | `POST /api/vocab/translate` | Polish translations by `gemma4:4B`, using an optional context sentence |
