@@ -45,6 +45,8 @@ const SENTENCE_BREAK = /(?<=[.!?…]["'”’)\]]*)\s+|\n\s*\n/;
 /** Letters only (no digits), possibly joined by apostrophes or hyphens. */
 const LETTERS_ONLY = /^[\p{L}\p{M}'’‐‑-]+$/u;
 
+const POLISH_LETTER = /[ąćęłńóśźż]/i;
+
 const encoder = new TextEncoder();
 
 function utf8Length(value: string): number {
@@ -77,8 +79,9 @@ interface WordStats {
  * also when the letter is written as a base letter and a combining mark (NFD, as some PDFs do).
  * Only for such a text the import asks the server which words are English.
  */
-export function hasPolishLetters(_text: string): boolean {
-  throw new Error("hasPolishLetters: not implemented");
+export function hasPolishLetters(text: string): boolean {
+  // NFC joins a base letter and its combining mark into one character.
+  return POLISH_LETTER.test(text.normalize("NFC"));
 }
 
 /**
@@ -87,7 +90,7 @@ export function hasPolishLetters(_text: string): boolean {
  *   ("don't", "well-known" are single words).
  * - Words are compared ignoring case. Words with fewer than 3 letters and common English
  *   stopwords ("the", "and", "with", ...) are skipped. Contractions such as "don't" are kept.
- * - To be implemented: a word with a Polish letter (see hasPolishLetters) is not a candidate
+ * - A word with a Polish letter (see hasPolishLetters) is not a candidate
  *   and does not count in totalUnique.
  * - example is the trimmed first sentence with the word, at most 200 characters and at most
  *   400 UTF-8 bytes (the server limit).
@@ -115,7 +118,12 @@ export function extractVocabulary(
       const spelling = token.word.replace(/’/g, "'");
       const lower = spelling.toLowerCase();
       const letters = spelling.match(/\p{L}/gu)?.length ?? 0;
-      if (!LETTERS_ONLY.test(spelling) || letters < MIN_WORD_LETTERS || STOPWORDS.has(lower)) {
+      if (
+        !LETTERS_ONLY.test(spelling) ||
+        letters < MIN_WORD_LETTERS ||
+        STOPWORDS.has(lower) ||
+        hasPolishLetters(spelling)
+      ) {
         continue;
       }
 

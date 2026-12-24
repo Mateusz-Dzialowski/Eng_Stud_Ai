@@ -62,8 +62,7 @@ async function reviewList(list: string) {
 const sentFronts = (createCards: ReturnType<typeof createMockApi>["createCards"]) =>
   createCards.mock.calls.flatMap(([input]) => input.cards.map((card) => card.front));
 
-// Skipped until the implementation commit.
-describe.skip("ImportTab pages", () => {
+describe("ImportTab pages", () => {
   it("shows 25 words on a page", async () => {
     const all = words(30);
     render(<ImportTab api={createMockApi().api} />);
@@ -158,7 +157,7 @@ describe.skip("ImportTab pages", () => {
   });
 });
 
-describe.skip("Polish words in an imported text", () => {
+describe("Polish words in an imported text", () => {
   const text = "The river flows. żółw, rzeka, smartphone.";
 
   it("finds Polish letters", () => {
@@ -254,7 +253,7 @@ describe.skip("Polish words in an imported text", () => {
   });
 });
 
-describe.skip("ApiClient.checkEnglishWords", () => {
+describe("ApiClient.checkEnglishWords", () => {
   const answer = (english: string[]) =>
     vi.fn<FetchLike>(async () => new Response(JSON.stringify({ english })));
 

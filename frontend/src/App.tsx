@@ -7,6 +7,7 @@ import { EMPTY_GRAMMAR_SESSION, GrammarTab } from "./tabs/GrammarTab";
 import { EMPTY_IMPORT_SESSION, ImportTab } from "./tabs/ImportTab";
 import { EMPTY_READING_DRAFT, ReadingTab } from "./tabs/ReadingTab";
 import { EMPTY_TUTOR_SESSION, TutorTab } from "./tabs/TutorTab";
+import { WordsTab } from "./tabs/WordsTab";
 import type { ApiClient, HealthStatus, TabId } from "./types";
 
 export interface AppProps {
@@ -14,7 +15,7 @@ export interface AppProps {
   initialTab?: TabId;
 }
 
-const TABS: TabId[] = ["tutor", "cards", "grammar", "reading", "import"];
+const TABS: TabId[] = ["tutor", "cards", "words", "grammar", "reading", "import"];
 
 const LANGUAGES: { id: Language; label: string }[] = [
   { id: "en", label: "EN" },
@@ -37,7 +38,7 @@ function describeHealth(health: HealthStatus | "loading" | "error", t: Dictionar
  * Top-level EngStud application shell.
  * - Fetches GET /api/health on mount and displays server + Gemma 4 availability.
  * - Checks again when the page becomes visible or the learner clicks Refresh.
- * - Provides 5 accessible tabs: Tutor, Cards, Grammar, Reading, Import.
+ * - Provides 6 accessible tabs: Tutor, Cards, Words, Grammar, Reading, Import.
  * - Switches the interface between English and Polish (EN/PL), remembers the choice and
  *   provides it to all tabs through LanguageContext.
  * - Allows quick navigation and shares the ApiClient across all tabs.
@@ -145,6 +146,7 @@ export function App(props: AppProps = {}) {
         <main id="active-panel" role="tabpanel" aria-labelledby={`tab-${activeTab}`}>
           {activeTab === "tutor" && <TutorTab api={api} sessionState={tutorState} />}
           {activeTab === "cards" && <CardsTab api={api} />}
+          {activeTab === "words" && <WordsTab api={api} />}
           {activeTab === "grammar" && <GrammarTab api={api} sessionState={grammarState} />}
           {activeTab === "reading" && <ReadingTab api={api} draftState={readingDraftState} />}
           {activeTab === "import" && <ImportTab api={api} sessionState={importState} />}
