@@ -226,3 +226,25 @@ describe("ApiClient.listWords", () => {
     expect(fetchMock.mock.calls[0]![0]).toBe("/api/words?offset=25&limit=25");
   });
 });
+
+describe.skip("Words tab without examples", () => {
+  it("has only the word and meaning columns", async () => {
+    render(<WordsTab api={apiWith(pagesOf(3))} />);
+    await screen.findByRole("table");
+
+    expect(headers()).toEqual(["Word", "Meaning"]);
+    expect(within(rows()[0]!).getAllByRole("cell")).toHaveLength(2);
+    expect(screen.queryByText("Example with word0.")).toBeNull();
+  });
+
+  it("has only those two columns in Polish", async () => {
+    render(
+      <LanguageContext.Provider value="pl">
+        <WordsTab api={apiWith(pagesOf(1))} />
+      </LanguageContext.Provider>
+    );
+    await screen.findByRole("table");
+
+    expect(headers()).toEqual(["Słówko", "Znaczenie"]);
+  });
+});

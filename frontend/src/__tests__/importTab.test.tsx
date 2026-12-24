@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ApiClientError } from "../api";
 import { App } from "../App";
 import type { openPdf, PdfTextDocument } from "../pdfText";
@@ -269,5 +269,66 @@ describe("ImportTab review fixes", () => {
     });
     expect(checkbox("giant")).not.toBeNull();
     await waitFor(() => expect(shownMessages()).toContain("giant"));
+  });
+});
+
+describe.skip("ImportTab without examples", () => {
+  const exampleField = () => screen.queryByRole("textbox", { name: /^Example/ });
+
+  it("has no example field for words from a text", async () => {
+    render(<ImportTab api={createMockApi()} />);
+
+    await findWords("The river flows.");
+
+    expect(meaning("river")).toBeTruthy();
+    expect(exampleField()).toBeNull();
+    // The text field above the list keeps the sentence, so only the list is searched.
+    expect(within(screen.getByRole("list")).queryByDisplayValue("The river flows.")).toBeNull();
+  });
+
+  it("has no example field for a word list", async () => {
+    render(<ImportTab api={createMockApi()} />);
+
+    await reviewList("river\trzeka\tThe river is wide.");
+
+    expect(exampleField()).toBeNull();
+    expect(screen.queryByDisplayValue("The river is wide.")).toBeNull();
+  });
+
+  it("saves words from a text without an example, but translates them with the sentence", async () => {
+    const api = createMockApi();
+    render(<ImportTab api={api} />);
+    await findWords("The river flows.");
+    click("checkbox", "Select river");
+
+    click("button", "Translate");
+    await waitFor(() => expect(meaning("river").value).toBe("pl-river"));
+    expect(api.translateWords.mock.calls[0]![0]).toEqual([
+      { word: "river", context: "The river flows." },
+    ]);
+    click("button", "Save");
+
+    await screen.findByText(/Saved 1, skipped 0/);
+    expect(api.createCards.mock.calls[0]![0].cards).toStrictEqual([
+      { front: "river", back: "pl-river" },
+    ]);
+  });
+
+  it("still saves and sends the example typed in a word list", async () => {
+    const api = createMockApi();
+    render(<ImportTab api={api} />);
+    await reviewList("river\t\tThe river is wide.");
+
+    click("button", "Translate");
+    await waitFor(() => expect(meaning("river").value).toBe("pl-river"));
+    expect(api.translateWords.mock.calls[0]![0]).toEqual([
+      { word: "river", context: "The river is wide." },
+    ]);
+    click("button", "Save");
+
+    await screen.findByText(/Saved 1, skipped 0/);
+    expect(api.createCards.mock.calls[0]![0].cards).toStrictEqual([
+      { front: "river", back: "pl-river", example: "The river is wide." },
+    ]);
   });
 });
