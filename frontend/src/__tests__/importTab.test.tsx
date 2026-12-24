@@ -30,6 +30,7 @@ function createMockApi() {
     translateWords: vi.fn<ApiClient["translateWords"]>(async (items) => ({
       translations: items.map(({ word }) => ({ word, back: `pl-${word}` })),
     })),
+    generateVocab: vi.fn<ApiClient["generateVocab"]>(async () => ({ created: [], skipped: [] })),
   };
 }
 

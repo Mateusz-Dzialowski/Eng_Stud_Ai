@@ -69,6 +69,7 @@ function createMockApi() {
     findKnownFronts: vi.fn<ApiClient["findKnownFronts"]>(async () => []),
     createCards: vi.fn<ApiClient["createCards"]>(async () => ({ created: 0, skipped: [] })),
     translateWords: vi.fn<ApiClient["translateWords"]>(async () => ({ translations: [] })),
+    generateVocab: vi.fn<ApiClient["generateVocab"]>(async () => ({ created: [], skipped: [] })),
   };
 }
 

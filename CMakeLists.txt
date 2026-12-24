@@ -20,6 +20,7 @@ add_library(engstud_core STATIC
     backend/src/json_util.cpp
     backend/src/study_service.cpp
     backend/src/vocab_service.cpp
+    backend/src/vocab_generator.cpp
     backend/src/db.cpp
     backend/src/gemma_client.cpp
     backend/src/tls_server.cpp
@@ -59,6 +60,7 @@ add_executable(engstud_tests
     backend/tests/test_json_util.cpp
     backend/tests/test_study_service.cpp
     backend/tests/test_vocab_service.cpp
+    backend/tests/test_vocab_generator.cpp
     backend/tests/test_db.cpp
     backend/tests/test_cards_bulk.cpp
     backend/tests/test_gemma_client.cpp

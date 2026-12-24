@@ -61,6 +61,7 @@ int run_test_static_path();
 int run_test_vocab_service();
 int run_test_cards_bulk();
 int run_test_vocab_api();
+int run_test_vocab_generator();
 
 // POST routes under /api must reject a Content-Type other than application/json with 415.
 // Prints each failed check and throws std::runtime_error when at least one failed.

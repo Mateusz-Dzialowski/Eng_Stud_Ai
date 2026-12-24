@@ -3,6 +3,7 @@ import type {
   BulkCardsResult,
   Card,
   ChatHistoryItem,
+  GenerateVocabResult,
   GrammarQuestion,
   HealthStatus,
   NewCardInput,
@@ -162,6 +163,9 @@ export function createApiClient(
     },
     async translateWords(): Promise<TranslationResult> {
       throw new Error("Not implemented: translateWords");
+    },
+    async generateVocab(): Promise<GenerateVocabResult> {
+      throw new Error("Not implemented: generateVocab");
     },
   };
 }

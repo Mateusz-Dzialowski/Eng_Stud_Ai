@@ -316,6 +316,25 @@ describe.skip("vocab import endpoints", () => {
   });
 });
 
+// Skipped until the implementation is added in the next commit.
+describe.skip("vocab generation endpoint", () => {
+  it("generates cards with POST /api/vocab/generate", async () => {
+    const result = {
+      created: [{ front: "apple", back: "jabłko", example: "I eat an apple." }],
+      skipped: ["river"],
+    };
+    const fetchMock = fetchReturning(result);
+    const input = { level: "B1" as const, topic: "food", count: 10, avoid: ["bread"] };
+
+    await expect(createApiClient(fetchMock).generateVocab(input)).resolves.toEqual(result);
+
+    const sent = request(fetchMock);
+    expect(sent.method).toBe("POST");
+    expect(sent.url.pathname).toBe("/api/vocab/generate");
+    expect(sent.body).toEqual(input);
+  });
+});
+
 describe("transport errors", () => {
   it("rejects a non-JSON error response with ApiClientError", async () => {
     const fetchMock = vi.fn<FetchLike>(
