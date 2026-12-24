@@ -3,7 +3,7 @@
  * All LLM-generated text must be rendered as plain text only (no dangerouslySetInnerHTML).
  */
 
-export type TabId = "tutor" | "cards" | "grammar" | "reading" | "import";
+export type TabId = "tutor" | "cards" | "words" | "grammar" | "reading" | "import";
 
 /** Response from GET /api/health. */
 export interface HealthStatus {
@@ -22,6 +22,13 @@ export interface Card {
   interval_days: number;
   ease_factor: number;
   next_review_utc_sec: number;
+}
+
+/** Response from GET /api/words: one page of all cards, ordered by front, ignoring case. */
+export interface WordsPage {
+  /** Number of all saved cards, not only of those on this page. */
+  total: number;
+  cards: Card[];
 }
 
 /** Request payload for POST /api/cards. */
@@ -138,6 +145,18 @@ export interface ApiClient {
   getHealth(): Promise<HealthStatus>;
   listCards(options?: { dueOnly?: boolean; limit?: number }): Promise<Card[]>;
   createCard(input: NewCardInput): Promise<Card>;
+  /**
+   * GET /api/words?offset=&limit=. offset counts cards from 0; the server clamps limit to
+   * 1..100 and rejects a negative offset with status 400.
+   */
+  listWords(page: { offset: number; limit: number }): Promise<WordsPage>;
+  /**
+   * POST /api/words/check with { words } (1..500, each non-empty and at most 120 UTF-8 bytes).
+   * Resolves to the "english" array of the response: the words found in the server's English
+   * dictionary, with the spelling and order of the request. A server without a dictionary
+   * returns all of them.
+   */
+  checkEnglishWords(words: string[]): Promise<string[]>;
   reviewCard(input: ReviewCardInput): Promise<Card>;
   /** POST /api/cards/delete with { cardId }. Rejects with status 404 when it does not exist. */
   deleteCard(cardId: number): Promise<void>;

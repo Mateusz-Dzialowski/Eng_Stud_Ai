@@ -1,0 +1,282 @@
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { ApiClientError, createApiClient, type FetchLike } from "../api";
+import { LanguageContext } from "../i18n/language";
+import { ImportTab } from "../tabs/ImportTab";
+import type { ApiClient } from "../types";
+import { extractVocabulary, hasPolishLetters } from "../vocabImport";
+
+afterEach(() => {
+  cleanup();
+});
+
+/** The methods the Import tab needs; any other call fails the test. */
+function createMockApi() {
+  const mocks = {
+    findKnownFronts: vi.fn<ApiClient["findKnownFronts"]>(async () => []),
+    checkEnglishWords: vi.fn<ApiClient["checkEnglishWords"]>(async (words) => words),
+    translateWords: vi.fn<ApiClient["translateWords"]>(async (items) => ({
+      translations: items.map(({ word }) => ({ word, back: `pl-${word}` })),
+    })),
+    createCards: vi.fn<ApiClient["createCards"]>(async ({ cards }) => ({
+      created: cards.length,
+      skipped: [],
+    })),
+  };
+  return { ...mocks, api: mocks as Partial<ApiClient> as ApiClient };
+}
+
+/** Different words of letters only: "itemaa", "itemab", ... */
+function words(count: number): string[] {
+  const letter = (n: number) => String.fromCharCode("a".charCodeAt(0) + n);
+  return Array.from({ length: count }, (_, i) => `item${letter(Math.floor(i / 26))}${letter(i % 26)}`);
+}
+
+const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const checkbox = (word: string) =>
+  screen.queryByRole<HTMLInputElement>("checkbox", { name: `Select ${word}` });
+const select = (word: string) => fireEvent.click(checkbox(word)!);
+const listed = () =>
+  screen
+    .getAllByRole("checkbox")
+    .map((box) => box.getAttribute("aria-label")!.replace("Select ", ""));
+
+async function findWords(text: string) {
+  fireEvent.click(screen.getByRole("radio", { name: "Text" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "English text" }), {
+    target: { value: text },
+  });
+  click("Find words");
+  await screen.findAllByRole("checkbox");
+}
+
+async function reviewList(list: string) {
+  fireEvent.click(screen.getByRole("radio", { name: "Word list" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Word list" }), {
+    target: { value: list },
+  });
+  click("Review words");
+  await screen.findAllByRole("checkbox");
+}
+
+const sentFronts = (createCards: ReturnType<typeof createMockApi>["createCards"]) =>
+  createCards.mock.calls.flatMap(([input]) => input.cards.map((card) => card.front));
+
+// Skipped until the implementation commit.
+describe.skip("ImportTab pages", () => {
+  it("shows 25 words on a page", async () => {
+    const all = words(30);
+    render(<ImportTab api={createMockApi().api} />);
+    await findWords(all.join(" "));
+
+    expect(listed()).toEqual(all.slice(0, 25));
+    expect(screen.getByText("Page 1 of 2")).toBeTruthy();
+    click("Next");
+    expect(listed()).toEqual(all.slice(25));
+    click("Previous");
+    expect(listed()).toEqual(all.slice(0, 25));
+  });
+
+  it("has no page bar for 25 words", async () => {
+    render(<ImportTab api={createMockApi().api} />);
+    await findWords(words(25).join(" "));
+
+    expect(listed()).toHaveLength(25);
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+  });
+
+  it("translates and saves the selected words of all pages", async () => {
+    const all = words(30);
+    const mock = createMockApi();
+    render(<ImportTab api={mock.api} />);
+    await findWords(all.join(" "));
+
+    select(all[0]!);
+    click("Next");
+    select(all[29]!);
+    click("Previous");
+    expect(checkbox(all[0]!)!.checked).toBe(true);
+
+    click("Translate");
+    await waitFor(() => expect(mock.translateWords).toHaveBeenCalledTimes(1));
+    expect(mock.translateWords.mock.calls[0]![0].map((item) => item.word)).toEqual([
+      all[0],
+      all[29],
+    ]);
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(false)
+    );
+    click("Save");
+
+    await screen.findByText(/Saved 2, skipped 0/);
+    expect(sentFronts(mock.createCards)).toEqual([all[0], all[29]]);
+  });
+
+  it("saves a whole word list, not only the shown page", async () => {
+    const all = words(30);
+    const mock = createMockApi();
+    render(<ImportTab api={mock.api} />);
+    await reviewList(all.map((word) => `${word} - tekst`).join("\n"));
+    expect(listed()).toHaveLength(25);
+
+    click("Save");
+
+    await screen.findByText(/Saved 30, skipped 0/);
+    expect(sentFronts(mock.createCards)).toEqual(all);
+  });
+
+  it("moves to the last existing page when saved words leave the list", async () => {
+    const all = words(55);
+    render(<ImportTab api={createMockApi().api} />);
+    await findWords(all.join(" "));
+    click("Next");
+    click("Next");
+    expect(screen.getByText("Page 3 of 3")).toBeTruthy();
+
+    for (const word of all.slice(50)) select(word);
+    click("Translate");
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(false)
+    );
+    click("Save");
+
+    expect(await screen.findByText("Page 2 of 2")).toBeTruthy();
+    expect(listed()).toEqual(all.slice(25, 50));
+  });
+
+  it("goes back to page 1 when words are read again", async () => {
+    const all = words(30);
+    render(<ImportTab api={createMockApi().api} />);
+    await findWords(all.join(" "));
+    click("Next");
+    expect(listed()).toEqual(all.slice(25));
+
+    click("Find words");
+
+    expect(await screen.findByText("Page 1 of 2")).toBeTruthy();
+    expect(listed()).toEqual(all.slice(0, 25));
+  });
+});
+
+describe.skip("Polish words in an imported text", () => {
+  const text = "The river flows. żółw, rzeka, smartphone.";
+
+  it("finds Polish letters", () => {
+    for (const letter of "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ") {
+      expect(hasPolishLetters(`a ${letter} b`), letter).toBe(true);
+    }
+    // A letter followed by a combining mark, as some PDF files write it.
+    expect(hasPolishLetters("z\u0307aba")).toBe(true);
+    expect(hasPolishLetters("The river - rzeka, a café in Zürich.")).toBe(false);
+    expect(hasPolishLetters("")).toBe(false);
+  });
+
+  it("leaves out words with a Polish letter", () => {
+    const found = extractVocabulary("River rzeka. Żółw, Łódź, gęś, z\u0307aba. Cat café.");
+
+    expect(found.candidates.map((c) => c.word).sort()).toEqual(["café", "cat", "river", "rzeka"]);
+    expect(found.totalUnique).toBe(4);
+  });
+
+  it("puts unrecognized words at the end, not selected and marked", async () => {
+    const mock = createMockApi();
+    mock.checkEnglishWords.mockImplementation(async (asked) =>
+      asked.filter((word) => word !== "rzeka" && word !== "smartphone")
+    );
+    render(<ImportTab api={mock.api} />);
+
+    await findWords("Smartphone rzeka żółw. The river flows.");
+
+    expect(mock.checkEnglishWords).toHaveBeenCalledTimes(1);
+    expect([...mock.checkEnglishWords.mock.calls[0]![0]].sort()).toEqual([
+      "flows",
+      "river",
+      "rzeka",
+      "smartphone",
+    ]);
+    expect(listed()).toEqual(["river", "flows", "smartphone", "rzeka"]);
+    expect(screen.getAllByText("(maybe not English)")).toHaveLength(2);
+    for (const word of ["smartphone", "rzeka"]) {
+      const row = checkbox(word)!.closest("li")!;
+      expect(row.textContent).toContain("(maybe not English)");
+      expect(checkbox(word)!.checked).toBe(false);
+    }
+  });
+
+  it("marks them in Polish", async () => {
+    const mock = createMockApi();
+    mock.checkEnglishWords.mockResolvedValue([]);
+    render(
+      <LanguageContext.Provider value="pl">
+        <ImportTab api={mock.api} />
+      </LanguageContext.Provider>
+    );
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Tekst po angielsku" }), {
+      target: { value: "rzeka żółw" },
+    });
+    click("Znajdź słówka");
+
+    expect(await screen.findByText("(może nie po angielsku)")).toBeTruthy();
+  });
+
+  it("imports all other words when the check fails", async () => {
+    const mock = createMockApi();
+    mock.checkEnglishWords.mockRejectedValue(new ApiClientError(500, "Disk full"));
+    render(<ImportTab api={mock.api} />);
+
+    await findWords(text);
+
+    expect(mock.checkEnglishWords).toHaveBeenCalledTimes(1);
+    expect(listed()).toEqual(["river", "flows", "rzeka", "smartphone"]);
+    expect(screen.queryByText("(maybe not English)")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("does not ask the server about a text without Polish letters", async () => {
+    const mock = createMockApi();
+    render(<ImportTab api={mock.api} />);
+
+    await findWords("The river flows. An apple falls.");
+
+    expect(mock.checkEnglishWords).not.toHaveBeenCalled();
+    expect(screen.queryByText("(maybe not English)")).toBeNull();
+  });
+
+  it("does not filter a word list", async () => {
+    const mock = createMockApi();
+    render(<ImportTab api={mock.api} />);
+
+    await reviewList("żółw - turtle\nrzeka");
+
+    expect(listed()).toEqual(["żółw", "rzeka"]);
+    expect(mock.checkEnglishWords).not.toHaveBeenCalled();
+  });
+});
+
+describe.skip("ApiClient.checkEnglishWords", () => {
+  const answer = (english: string[]) =>
+    vi.fn<FetchLike>(async () => new Response(JSON.stringify({ english })));
+
+  it("posts the words and returns the English ones", async () => {
+    const fetchMock = answer(["river"]);
+
+    await expect(createApiClient(fetchMock).checkEnglishWords(["river", "rzeka"])).resolves.toEqual(
+      ["river"]
+    );
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("/api/words/check");
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({ words: ["river", "rzeka"] });
+  });
+
+  it("accepts 500 words and rejects 501 or none without a request", async () => {
+    const fetchMock = answer([]);
+    const client = createApiClient(fetchMock);
+
+    await expect(client.checkEnglishWords(words(500))).resolves.toEqual([]);
+    await expect(client.checkEnglishWords(words(501))).rejects.toThrow(/1 to 500/);
+    await expect(client.checkEnglishWords([])).rejects.toThrow(/1 to 500/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

@@ -30,6 +30,8 @@ struct ServerConfig {
     std::string key_path = "certs/server.key";
     std::string static_dir = "frontend/dist";
     std::string db_path = "data/engstud.db";
+    // One English word per line; see EnglishWords. A missing file turns the word check off.
+    std::string dictionary_path = "/usr/share/dict/words";
     std::string docker_socket_path = default_docker_socket_path();
     std::string llm_endpoint = "http://localhost/exp/vDD4.40/engines/v1/chat/completions";
     std::string llm_model = "docker.io/ai/gemma4:4B";

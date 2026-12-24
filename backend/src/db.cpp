@@ -463,6 +463,10 @@ std::vector<Card> Database::list_cards(bool only_due, std::int64_t now_utc_sec, 
     return cards;
 }
 
+CardPage Database::list_cards_page(int /*offset*/, int /*limit*/) {
+    throw std::logic_error("Database::list_cards_page: not implemented");
+}
+
 std::optional<Card> Database::review_card(
     std::int64_t card_id,
     int quality,

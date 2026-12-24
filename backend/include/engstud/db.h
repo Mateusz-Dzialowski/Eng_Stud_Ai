@@ -43,6 +43,13 @@ struct BulkInsertResult {
     std::vector<std::string> skipped_fronts;
 };
 
+// One page of the stored flashcards, returned by Database::list_cards_page().
+struct CardPage {
+    std::vector<Card> cards;
+    // Number of all stored cards, not only of those on this page.
+    std::int64_t total = 0;
+};
+
 // Thread-safe SQLite3 repository for flashcards, SM-2 review history, and reading passages.
 // Holds a single connection protected by a mutex; callers must never hold this lock
 // while waiting for an LLM request.
@@ -100,6 +107,14 @@ public:
     // When only_due is true, returns only cards with next_review_utc_sec <= now_utc_sec.
     // Throws std::invalid_argument if limit <= 0 (SQLite treats negative LIMIT as unbounded).
     std::vector<Card> list_cards(bool only_due, std::int64_t now_utc_sec, int limit = 50);
+
+    // Returns at most limit cards, after skipping the first offset ones, together with the number
+    // of all cards. Ordered by front ignoring ASCII letter case (COLLATE NOCASE), then by id.
+    // An offset at or past the end gives no cards and the correct total. Both values are read
+    // under one mutex lock, so they belong to the same state of the table.
+    // Throws std::invalid_argument if offset < 0 or limit <= 0, and std::runtime_error if
+    // SQLite fails.
+    CardPage list_cards_page(int offset, int limit);
 
     // Atomically reads the card, computes the next SM-2 state, updates cards, and inserts
     // a review_history entry under one mutex lock and inside one SQLite transaction.

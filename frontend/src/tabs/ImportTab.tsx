@@ -21,6 +21,11 @@ export interface ReviewItem {
   example: string;
   selected: boolean;
   likelyName: boolean;
+  /**
+   * True when the text had Polish letters and the server did not find the word in its English
+   * dictionary. Such words stay on the list, at its end, not selected.
+   */
+  maybeForeign: boolean;
 }
 
 export interface ImportSession {
@@ -39,6 +44,11 @@ export interface ImportSession {
   /** The decoded .txt file. */
   textFile: { name: string; content: string } | null;
   items: ReviewItem[];
+  /**
+   * Shown page of the review list, from 1, with PAGE_SIZE words per page. A new reading of
+   * words goes back to 1. Selecting, translating and saving use the words of all pages.
+   */
+  page: number;
   /** Where the words on the review list came from; saved with the cards. */
   source: string;
   /** Operation in progress, or null when idle. */
@@ -55,6 +65,7 @@ export const EMPTY_IMPORT_SESSION: ImportSession = {
   pdf: null,
   textFile: null,
   items: [],
+  page: 1,
   source: "",
   busy: null,
   status: null,
@@ -256,6 +267,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
         example,
         selected: false,
         likelyName,
+        maybeForeign: false,
       })),
       source,
       busy: null,
@@ -310,7 +322,14 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
     for (const { front, back, example } of entries) {
       const key = front.toLowerCase();
       if (!unique.has(key)) {
-        unique.set(key, { front, back, example, selected: true, likelyName: false });
+        unique.set(key, {
+          front,
+          back,
+          example,
+          selected: true,
+          likelyName: false,
+          maybeForeign: false,
+        });
       }
     }
     const lines = wordList.split("\n");

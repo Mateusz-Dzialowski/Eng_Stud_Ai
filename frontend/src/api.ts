@@ -15,6 +15,7 @@ import type {
   TranslationItem,
   TranslationResult,
   TutorReply,
+  WordsPage,
 } from "./types";
 
 /**
@@ -132,6 +133,12 @@ export function createApiClient(
       }
       const query = params.toString();
       return request<Card[]>(query ? `/api/cards?${query}` : "/api/cards");
+    },
+    async listWords(_page: { offset: number; limit: number }): Promise<WordsPage> {
+      throw new Error("listWords: not implemented");
+    },
+    async checkEnglishWords(_words: string[]): Promise<string[]> {
+      throw new Error("checkEnglishWords: not implemented");
     },
     async createCard(input: NewCardInput): Promise<Card> {
       requireText(input.front, "Card front");

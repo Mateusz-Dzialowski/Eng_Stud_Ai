@@ -55,6 +55,8 @@ function createMockApi(): ApiClient {
     generateGrammarQuiz: vi.fn(),
     listReadings: vi.fn(async () => []),
     createReading: vi.fn(),
+    listWords: vi.fn(async () => ({ total: 0, cards: [] })),
+    checkEnglishWords: vi.fn(async (words: string[]) => words),
     findKnownFronts: vi.fn(async () => []),
     createCards: vi.fn(async ({ cards }) => ({ created: cards.length, skipped: [] })),
     translateWords: vi.fn(),

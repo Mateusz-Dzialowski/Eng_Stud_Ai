@@ -48,6 +48,8 @@ function createMockApi(passages = [passage]) {
     generateGrammarQuiz: vi.fn<ApiClient["generateGrammarQuiz"]>(),
     listReadings: vi.fn<ApiClient["listReadings"]>(async () => passages),
     createReading: vi.fn<ApiClient["createReading"]>(),
+    listWords: vi.fn<ApiClient["listWords"]>(async () => ({ total: 0, cards: [] })),
+    checkEnglishWords: vi.fn<ApiClient["checkEnglishWords"]>(async (words) => words),
     findKnownFronts: vi.fn<ApiClient["findKnownFronts"]>(async () => []),
     createCards: vi.fn<ApiClient["createCards"]>(),
     generateVocab: vi.fn<ApiClient["generateVocab"]>(),

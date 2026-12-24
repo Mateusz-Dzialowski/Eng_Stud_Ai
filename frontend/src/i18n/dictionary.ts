@@ -26,6 +26,7 @@ export const en = {
     tabs: {
       tutor: "Tutor",
       cards: "Cards",
+      words: "Words",
       grammar: "Grammar",
       reading: "Reading",
       import: "Import",
@@ -57,6 +58,21 @@ export const en = {
     back: "Back",
     addCard: "Add card",
     frontBackRequired: "Front and back are required.",
+  },
+  words: {
+    total: (count: number) => `Words: ${count}`,
+    loading: "Loading words...",
+    empty: "No saved words yet.",
+    word: "Word",
+    meaning: "Meaning",
+    example: "Example",
+  },
+  pager: {
+    /** Accessible name of the bar. */
+    label: "Pages",
+    previous: "Previous",
+    next: "Next",
+    page: (page: number, count: number) => `Page ${page} of ${count}`,
   },
   grammar: {
     newQuestion: "New question",
@@ -114,6 +130,7 @@ export const en = {
     saved: (created: number, skipped: number) => `Saved ${created}, skipped ${skipped}`,
     select: (word: string) => `Select ${word}`,
     likelyName: "(likely a name)",
+    maybeForeign: "(maybe not English)",
     meaningOf: (word: string) => `Meaning of ${word}`,
     meaning: "Meaning",
     exampleFor: (word: string) => `Example for ${word}`,
@@ -204,6 +221,7 @@ export const pl: Dictionary = {
     tabs: {
       tutor: "Rozmowa",
       cards: "Fiszki",
+      words: "Słówka",
       grammar: "Gramatyka",
       reading: "Czytanie",
       import: "Import",
@@ -235,6 +253,20 @@ export const pl: Dictionary = {
     back: "Tył",
     addCard: "Dodaj fiszkę",
     frontBackRequired: "Uzupełnij przód i tył.",
+  },
+  words: {
+    total: (count) => `Słówka: ${count}`,
+    loading: "Wczytuję słówka...",
+    empty: "Nie masz jeszcze zapisanych słówek.",
+    word: "Słówko",
+    meaning: "Znaczenie",
+    example: "Przykład",
+  },
+  pager: {
+    label: "Strony",
+    previous: "Poprzednia",
+    next: "Następna",
+    page: (page, count) => `Strona ${page} z ${count}`,
   },
   grammar: {
     newQuestion: "Nowe pytanie",
@@ -298,6 +330,7 @@ export const pl: Dictionary = {
     saved: (created, skipped) => `Zapisano: ${created}, pominięto: ${skipped}`,
     select: (word) => `Zaznacz: ${word}`,
     likelyName: "(pewnie nazwa własna)",
+    maybeForeign: "(może nie po angielsku)",
     meaningOf: (word) => `Znaczenie: ${word}`,
     meaning: "Znaczenie",
     exampleFor: (word) => `Przykład: ${word}`,

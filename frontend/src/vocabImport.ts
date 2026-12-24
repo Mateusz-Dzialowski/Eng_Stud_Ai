@@ -73,11 +73,22 @@ interface WordStats {
 }
 
 /**
+ * True when the text has at least one Polish letter (ą ć ę ł ń ó ś ź ż, also upper case),
+ * also when the letter is written as a base letter and a combining mark (NFD, as some PDFs do).
+ * Only for such a text the import asks the server which words are English.
+ */
+export function hasPolishLetters(_text: string): boolean {
+  throw new Error("hasPolishLetters: not implemented");
+}
+
+/**
  * Finds the words worth learning in an English text.
  * - A word is a run of letters, possibly joined by inner apostrophes or hyphens
  *   ("don't", "well-known" are single words).
  * - Words are compared ignoring case. Words with fewer than 3 letters and common English
  *   stopwords ("the", "and", "with", ...) are skipped. Contractions such as "don't" are kept.
+ * - To be implemented: a word with a Polish letter (see hasPolishLetters) is not a candidate
+ *   and does not count in totalUnique.
  * - example is the trimmed first sentence with the word, at most 200 characters and at most
  *   400 UTF-8 bytes (the server limit).
  * - Ordinary words come first, by count (descending), then by first appearance.

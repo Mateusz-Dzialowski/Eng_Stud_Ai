@@ -471,6 +471,24 @@ HttpResponse get_cards(const HttpRequest& req, Database& db) {
     return json_response(200, to_json_array(db.list_cards(only_due, now_utc_sec(), limit)));
 }
 
+// GET /api/words?offset=0&limit=25 -> 200 {"total":120,"cards":[...]}, one page of all cards in
+// the order of Database::list_cards_page(); each card looks like in GET /api/cards.
+// limit is 25 by default and clamped to 1..100 like in parse_limit(); offset is 0 by default.
+// An offset past the end gives an empty list. A non-numeric limit or offset, or a negative
+// offset, is a 400 error.
+// Not implemented yet: answers like an unknown route.
+HttpResponse get_words(const HttpRequest& /*req*/, Database& /*db*/) {
+    throw ApiError(404, "not found");
+}
+
+// POST /api/words/check {"words":[...]} -> 200 {"english":[...]}: the words that
+// EnglishWords::contains() accepts, with the spelling, order and repetitions of the request.
+// words must hold 1 to 500 non-empty strings of at most 120 bytes each, otherwise 400.
+// Not implemented yet: answers like an unknown route.
+HttpResponse post_words_check(const HttpRequest& /*req*/, EnglishWords& /*english_words*/) {
+    throw ApiError(404, "not found");
+}
+
 HttpResponse post_card(const HttpRequest& req, Database& db) {
     const auto json = parse_object_body(req);
     const auto front = required_string(json, "front");
@@ -1263,6 +1281,12 @@ HttpResponse TlsServer::handle_request(const HttpRequest& req) {
         }
         if (is_post && req.path == "/api/cards/bulk") {
             return post_cards_bulk(req, db_);
+        }
+        if (is_get && req.path == "/api/words") {
+            return get_words(req, db_);
+        }
+        if (is_post && req.path == "/api/words/check") {
+            return post_words_check(req, english_words_);
         }
         if (is_post && req.path == "/api/vocab/translate") {
             return post_vocab_translate(req, llm_, llm_gate_, config_.context_window);
