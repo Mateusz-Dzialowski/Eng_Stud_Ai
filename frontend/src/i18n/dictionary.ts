@@ -177,13 +177,202 @@ export const en = {
 
 export type Dictionary = typeof en;
 
-/** Placeholder: the Polish texts come with the implementation. */
-export const pl: Dictionary = en;
+export const pl: Dictionary = {
+  common: {
+    front: "Przód",
+    exampleOptional: "Przykład (opcjonalnie)",
+    cancel: "Anuluj",
+  },
+  app: {
+    title: "EngStud",
+    pageTitle: "EngStud — lokalny korepetytor angielskiego",
+    language: "Język interfejsu",
+    healthChecking: "Sprawdzam serwer i Gemmę 4...",
+    healthError: "Błąd serwera, Gemma 4 niedostępna",
+    healthReady: "Serwer działa, Gemma 4 gotowa",
+    healthLlmOffline: "Serwer działa, Gemma 4 wyłączona",
+    refresh: "Odśwież",
+    tabsLabel: "Tryby nauki",
+    tabs: {
+      tutor: "Rozmowa",
+      cards: "Fiszki",
+      grammar: "Gramatyka",
+      reading: "Czytanie",
+      import: "Import",
+    },
+  },
+  tutor: {
+    intro: "Napisz zdanie po angielsku, żeby zacząć rozmowę.",
+    conversationLabel: "Rozmowa",
+    noCorrection: "Brak poprawki do tej odpowiedzi.",
+    corrected: "Poprawnie:",
+    savedToCards: "Zapisano w fiszkach",
+    saveAsCard: "Zapisz jako fiszkę",
+    waiting: "Czekam na odpowiedź...",
+    messageLabel: "Twoja wiadomość",
+    messagePlaceholder: "Wpisz zdanie po angielsku",
+    send: "Wyślij",
+    dictate: "Dyktuj",
+    stopDictation: "Zakończ",
+  },
+  cards: {
+    dueNow: "Do powtórki",
+    allCards: "Wszystkie",
+    inQueue: (count) => `Fiszki w kolejce: ${count}`,
+    loading: "Wczytuję fiszki...",
+    noCards: "Brak fiszek do powtórki.",
+    showAnswer: "Pokaż odpowiedź",
+    grades: ["Nie wiem", "Źle", "Prawie", "Z trudem", "Dobrze", "Łatwo"],
+    newCard: "Nowa fiszka",
+    back: "Tył",
+    addCard: "Dodaj fiszkę",
+    frontBackRequired: "Uzupełnij przód i tył.",
+  },
+  grammar: {
+    newQuestion: "Nowe pytanie",
+    score: (correct, answered) => `Wynik: ${correct} / ${answered}`,
+    generating: "Układam pytanie...",
+    correct: "Dobrze!",
+    incorrect: (answer) => `Źle. Poprawna odpowiedź: ${answer}`,
+  },
+  reading: {
+    clickWordHint: "Dotknij słówka, aby zobaczyć znaczenie i zapisać fiszkę.",
+    newPassage: "Nowa czytanka",
+    passageTitle: "Tytuł",
+    passageLevel: "Poziom (opcjonalnie, np. A2, B1, B2)",
+    passageText: "Treść czytanki",
+    addPassage: "Dodaj czytankę",
+    titleBodyRequired: "Uzupełnij tytuł i treść czytanki.",
+    noMeaning: "Model nie podał znaczenia.",
+  },
+  wordPanel: {
+    addPreviousWord: "+ poprzednie słówko",
+    addNextWord: "+ następne słówko",
+    reset: "Od nowa",
+    lookingUp: "Szukam znaczenia...",
+    tryAgain: "Ponów",
+    alreadyKnown: "Masz już tę fiszkę.",
+    saved: (word) => `Zapisano fiszkę „${word}”.`,
+    backMeaning: "Tył / znaczenie",
+    backMeaningRequired: "Wpisz znaczenie.",
+    saveCard: "Zapisz fiszkę",
+  },
+  import: {
+    importFrom: "Importuj z",
+    // Read after importFrom, hence the genitive.
+    modes: { file: "Pliku", text: "Tekstu", list: "Listy słówek" },
+    chooseFile: "Wybierz plik",
+    pageCount: (name, count) =>
+      `${name}: ${count} ${polishPlural(count, "strona", "strony", "stron")}`,
+    firstPage: "Od strony",
+    lastPage: "Do strony",
+    findWords: "Znajdź słówka",
+    englishTextLabel: "Tekst po angielsku",
+    englishTextPlaceholder: "Wklej tekst po angielsku",
+    wordListLabel: "Lista słówek",
+    wordListPlaceholder: "Jedno słówko w wierszu: apple - jabłko",
+    reviewWords: "Sprawdź słówka",
+    reading: "Czytam...",
+    fileTooLarge: "Plik PDF jest za duży",
+    uniqueWords: (total) => `Różne słówka: ${total}`,
+    alreadyHaveCard: (count) => `masz już w fiszkach: ${count}`,
+    checkedFirst: (count) =>
+      polishPlural(
+        count,
+        "sprawdzono pierwsze słówko",
+        `sprawdzono pierwsze ${count} słówka`,
+        `sprawdzono pierwszych ${count} słówek`
+      ),
+    pageRange: (pageCount) => `Wybierz zakres stron od 1 do ${pageCount}`,
+    pagesLimit: (first, last, max) =>
+      `Przeczytano tylko strony ${first}-${last} (naraz maks. ${max}).`,
+    skippedLines: (lines) => `Pominięte wiersze: ${lines}`,
+    tooLongTranslate: (words) => `Za długie do tłumaczenia: ${words}`,
+    tooLongSave: (words) => `Za długie, aby zapisać: ${words}`,
+    saved: (created, skipped) => `Zapisano: ${created}, pominięto: ${skipped}`,
+    select: (word) => `Zaznacz: ${word}`,
+    likelyName: "(pewnie nazwa własna)",
+    meaningOf: (word) => `Znaczenie: ${word}`,
+    meaning: "Znaczenie",
+    exampleFor: (word) => `Przykład: ${word}`,
+    manySelected: (count) =>
+      `Zaznaczono ${count} ${polishPlural(count, "słówko", "słówka", "słówek")}. ` +
+      "To dużo naraz.",
+    withoutMeaning: (count) =>
+      `Zaznaczone słówka bez znaczenia: ${count}. Nie zostaną zapisane.`,
+    translateNext: (max) =>
+      polishPlural(
+        max,
+        "Przetłumacz kolejne słówko",
+        `Przetłumacz kolejne ${max}`,
+        `Przetłumacz kolejnych ${max}`
+      ),
+    translate: "Przetłumacz",
+    save: "Zapisz",
+    translating: "Tłumaczę...",
+    saving: "Zapisuję...",
+  },
+  vocabGenerator: {
+    heading: "Generuj słówka",
+    level: "Poziom",
+    topicOptional: "Temat (opcjonalnie)",
+    wordCount: "Liczba słówek",
+    generateAndSave: "Generuj i zapisz",
+    stop: "Zatrzymaj",
+    stopping: "Zatrzymuję...",
+    topicTooLong: "Temat jest za długi. Skróć go.",
+    progress: (saved, total) =>
+      `Zapisano ${saved} z ${ofWords(total)}... Jedna porcja może trwać około minuty. ` +
+      "Wyjście z tej zakładki zakończy generowanie po bieżącej porcji.",
+    done: (saved) =>
+      `Zapisano ${saved} ${polishPlural(saved, "słówko", "słówka", "słówek")}.`,
+    stopped: (saved, total) => `Zatrzymano. Zapisano ${saved} z ${ofWords(total)}.`,
+    exhausted: (saved, total) =>
+      `Zapisano ${saved} z ${ofWords(total)}. Model nie znalazł więcej nowych słówek. ` +
+      "Spróbuj innego tematu lub poziomu.",
+  },
+  deleteCard: {
+    delete: "Usuń fiszkę",
+    confirm: "Usunąć tę fiszkę?",
+    yes: "Tak, usuń",
+  },
+  errors: {
+    busy: () => "Model jest zajęty, spróbuj za chwilę",
+    modelFailed: () => "Model nie zdołał odpowiedzieć",
+    replyCutOff: () => "Odpowiedź została urwana, napisz krótszą wiadomość",
+    wordsCutOff: () => "Lista słówek została urwana, spróbuj ponownie",
+    serverFailed: () => "Wewnętrzny błąd serwera",
+    offline: () => "Brak połączenia z serwerem",
+    timeout: () => "Serwer zbyt długo nie odpowiada",
+    badResponse: () => "Serwer przysłał nieprawidłową odpowiedź",
+    httpError: (_original, status) => `Błąd serwera (HTTP ${status})`,
+    cardNotFound: () => "Nie znaleziono fiszki",
+    pdfPassword: () => "Ten PDF jest zabezpieczony hasłem",
+    pdfInvalid: () => "Nie można odczytać tego pliku jako PDF",
+    pdfNoText: () => "Te strony nie mają tekstu (to mogą być skany)",
+    pdfTooLarge: () => "Plik PDF ma więcej niż 50 MB",
+    speechUnsupported: () => "Ta przeglądarka nie rozpoznaje mowy",
+    speechNotStarted: () => "Nie udało się włączyć dyktowania",
+    // Keeps the browser's error code, which follows the first colon.
+    speechFailed: (original) =>
+      `Błąd rozpoznawania mowy${original.slice(original.indexOf(":"))}`,
+    unknown: "Coś poszło nie tak",
+  },
+};
+
+/** The genitive after "z": "z 1 słówka", otherwise "z 5 słówek". */
+function ofWords(count: number): string {
+  return `${count} ${polishPlural(count, "słówka", "słówek", "słówek")}`;
+}
+
+const polishPluralRules = new Intl.PluralRules("pl");
 
 /**
  * Chooses the Polish plural form for a whole number, using Intl.PluralRules("pl"):
  * `one` for 1, `few` for numbers ending in 2-4 except 12-14, `many` for the rest (also 0).
  */
-export function polishPlural(_count: number, _one: string, _few: string, _many: string): string {
-  throw new Error("Not implemented: polishPlural");
+export function polishPlural(count: number, one: string, few: string, many: string): string {
+  const category = polishPluralRules.select(count);
+  if (category === "one") return one;
+  return category === "few" ? few : many;
 }
