@@ -102,7 +102,6 @@ export const en = {
     wordListPlaceholder: "One word per line: apple - jabłko",
     reviewWords: "Review words",
     reading: "Reading...",
-    fileTooLarge: "The PDF file is too large",
     uniqueWords: (total: number) => `Unique words: ${total}`,
     alreadyHaveCard: (count: number) => `already have a card: ${count}`,
     checkedFirst: (count: number) => `checked the first ${count}`,
@@ -273,7 +272,6 @@ export const pl: Dictionary = {
     wordListPlaceholder: "Jedno słówko w wierszu: apple - jabłko",
     reviewWords: "Sprawdź słówka",
     reading: "Czytam...",
-    fileTooLarge: "Plik PDF jest za duży",
     uniqueWords: (total) => `Różne słówka: ${total}`,
     alreadyHaveCard: (count) => `masz już w fiszkach: ${count}`,
     checkedFirst: (count) =>

@@ -100,8 +100,7 @@ function expectTranslated(error: unknown) {
   expect(describeError(error, pl)).not.toBe(original);
 }
 
-// Skipped until the implementation: these tests describe behaviour that does not exist yet.
-describe.skip("language switch", () => {
+describe("language switch", () => {
   it("starts in English with an EN and a PL button", async () => {
     render(<App api={createMockApi()} />);
 
@@ -205,8 +204,7 @@ describe.skip("language switch", () => {
   });
 });
 
-// Skipped until the implementation: these tests describe behaviour that does not exist yet.
-describe.skip("polishPlural", () => {
+describe("polishPlural", () => {
   it.each([
     [0, "many"],
     [1, "one"],
@@ -220,8 +218,7 @@ describe.skip("polishPlural", () => {
   });
 });
 
-// Skipped until the implementation: these tests describe behaviour that does not exist yet.
-describe.skip("describeError", () => {
+describe("describeError", () => {
   it.each([
     [503, "the language model is busy, try again in a moment"],
     [502, "the language model request failed"],
@@ -362,8 +359,7 @@ describe.skip("describeError", () => {
   });
 });
 
-// Skipped until the implementation: these tests describe behaviour that does not exist yet.
-describe.skip("Polish components", () => {
+describe("Polish components", () => {
   it("Tutor", () => {
     renderPolish(<TutorTab api={createMockApi()} />);
 
