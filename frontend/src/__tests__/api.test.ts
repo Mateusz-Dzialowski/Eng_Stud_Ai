@@ -233,7 +233,7 @@ describe("readings", () => {
   });
 });
 
-describe.skip("vocab import endpoints", () => {
+describe("vocab import endpoints", () => {
   const cards = [{ front: "apple", back: "jabłko", example: "I eat an apple." }];
   const words = (count: number) => Array.from({ length: count }, (_, i) => `word${i}`);
 
