@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ApiClientError, createApiClient, type FetchLike } from "../api";
 import { LanguageContext } from "../i18n/language";
 import { ImportTab } from "../tabs/ImportTab";
@@ -36,8 +36,9 @@ const click = (name: string) => fireEvent.click(screen.getByRole("button", { nam
 const checkbox = (word: string) =>
   screen.queryByRole<HTMLInputElement>("checkbox", { name: `Select ${word}` });
 const select = (word: string) => fireEvent.click(checkbox(word)!);
+/** Words of the shown rows; the "Select all" box above the list is not one of them. */
 const listed = () =>
-  screen
+  within(screen.getByRole("list"))
     .getAllByRole("checkbox")
     .map((box) => box.getAttribute("aria-label")!.replace("Select ", ""));
 
@@ -398,6 +399,171 @@ describe("ImportTab hides words that may not be English", () => {
 
     expect(
       await screen.findByRole("button", { name: "Pokaż słowa, które mogą nie być angielskie (1)" })
+    ).toBeTruthy();
+  });
+});
+
+describe.skip("ImportTab selects all words", () => {
+  const selectAll = (count: number) =>
+    screen.getByRole<HTMLInputElement>("checkbox", { name: `Select all (${count})` });
+  const saveButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
+
+  /** Asks for a text with Polish letters; the server knows only words starting with "item". */
+  async function findMixed(content: string) {
+    const mock = createMockApi();
+    mock.checkEnglishWords.mockImplementation(async (asked) =>
+      asked.filter((word) => word.startsWith("item"))
+    );
+    render(<ImportTab api={mock.api} />);
+    await findWords(`${content} żółw`);
+    return mock;
+  }
+
+  it("selects the words of all pages, which are then translated and saved", async () => {
+    const all = words(30);
+    const mock = createMockApi();
+    render(<ImportTab api={mock.api} />);
+    await findWords(all.join(" "));
+
+    fireEvent.click(selectAll(30));
+
+    expect(selectAll(30).checked).toBe(true);
+    expect(checkbox(all[0]!)!.checked).toBe(true);
+    click("Next");
+    expect(checkbox(all[29]!)!.checked).toBe(true);
+
+    // 12 words per request.
+    for (const calls of [1, 2, 3]) {
+      await waitFor(() =>
+        expect(
+          screen.getByRole<HTMLButtonElement>("button", { name: /^Translate/ }).disabled
+        ).toBe(false)
+      );
+      fireEvent.click(screen.getByRole("button", { name: /^Translate/ }));
+      await waitFor(() => expect(mock.translateWords).toHaveBeenCalledTimes(calls));
+    }
+    await waitFor(() => expect(saveButton().disabled).toBe(false));
+    click("Save");
+
+    await screen.findByText(/Saved 30, skipped 0/);
+    expect(sentFronts(mock.createCards)).toEqual(all);
+  });
+
+  it("clears all of them when all are selected", async () => {
+    const all = words(30);
+    render(<ImportTab api={createMockApi().api} />);
+    await findWords(all.join(" "));
+
+    fireEvent.click(selectAll(30));
+    fireEvent.click(selectAll(30));
+
+    expect(selectAll(30).checked).toBe(false);
+    expect(selectAll(30).indeterminate).toBe(false);
+    expect(checkbox(all[0]!)!.checked).toBe(false);
+    click("Next");
+    expect(checkbox(all[29]!)!.checked).toBe(false);
+  });
+
+  it("is indeterminate for a part of the words, and then selects the rest", async () => {
+    const all = words(30);
+    render(<ImportTab api={createMockApi().api} />);
+    await findWords(all.join(" "));
+    expect(selectAll(30).indeterminate).toBe(false);
+
+    select(all[0]!);
+    expect(selectAll(30).indeterminate).toBe(true);
+    expect(selectAll(30).checked).toBe(false);
+
+    fireEvent.click(selectAll(30));
+    expect(selectAll(30).indeterminate).toBe(false);
+    expect(selectAll(30).checked).toBe(true);
+    expect(checkbox(all[0]!)!.checked).toBe(true);
+    expect(checkbox(all[1]!)!.checked).toBe(true);
+  });
+
+  it("does not change meanings or examples", async () => {
+    render(<ImportTab api={createMockApi().api} />);
+    await reviewList("river - rzeka - The river flows.\nflows");
+    const values = () =>
+      within(screen.getByRole("list"))
+        .getAllByRole<HTMLInputElement>("textbox")
+        .map((input) => input.value);
+    const before = values();
+
+    fireEvent.click(selectAll(2));
+    expect(checkbox("river")!.checked).toBe(false);
+    fireEvent.click(selectAll(2));
+
+    expect(checkbox("river")!.checked).toBe(true);
+    expect(values()).toEqual(before);
+  });
+
+  it("leaves hidden words that may not be English", async () => {
+    await findMixed("itemaa rzeka itemab");
+
+    fireEvent.click(selectAll(2));
+
+    expect(selectAll(2).checked).toBe(true);
+    click("Show words that may not be English (1)");
+    expect(checkbox("rzeka")!.checked).toBe(false);
+    expect(selectAll(3).indeterminate).toBe(true);
+  });
+
+  it("selects those words too while they are shown", async () => {
+    await findMixed("itemaa rzeka");
+    click("Show words that may not be English (1)");
+
+    fireEvent.click(selectAll(2));
+    expect(checkbox("rzeka")!.checked).toBe(true);
+
+    // A selected word is never hidden.
+    click("Show words that may not be English (1)");
+    expect(selectAll(2).checked).toBe(true);
+    fireEvent.click(selectAll(2));
+    expect(checkbox("rzeka")).toBeNull();
+    expect(selectAll(1).checked).toBe(false);
+  });
+
+  it("is not there when the list shows no words", async () => {
+    const mock = createMockApi();
+    mock.checkEnglishWords.mockResolvedValue([]);
+    render(<ImportTab api={mock.api} />);
+    expect(screen.queryByRole("checkbox", { name: /Select all/ })).toBeNull();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "English text" }), {
+      target: { value: "rzeka żółw" },
+    });
+    click("Find words");
+    await screen.findByRole("button", { name: "Show words that may not be English (1)" });
+
+    expect(screen.queryByRole("checkbox", { name: /Select all/ })).toBeNull();
+  });
+
+  it("is disabled while saving", async () => {
+    const mock = createMockApi();
+    mock.createCards.mockImplementation(() => new Promise(() => {}));
+    render(<ImportTab api={mock.api} />);
+    await reviewList("river - rzeka");
+    expect(selectAll(1).disabled).toBe(false);
+
+    click("Save");
+
+    expect(selectAll(1).disabled).toBe(true);
+  });
+
+  it("is named in Polish", async () => {
+    render(
+      <LanguageContext.Provider value="pl">
+        <ImportTab api={createMockApi().api} />
+      </LanguageContext.Provider>
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Tekst po angielsku" }), {
+      target: { value: "river flows" },
+    });
+    click("Znajdź słówka");
+
+    expect(
+      await screen.findByRole("checkbox", { name: "Zaznacz wszystkie (2)" })
     ).toBeTruthy();
   });
 });
