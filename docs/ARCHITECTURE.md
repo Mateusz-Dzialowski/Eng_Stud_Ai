@@ -24,6 +24,8 @@ flowchart LR
     Server --> Static["React build (frontend/dist)"]
     Server --> Service["study_service (SM-2, prompts, validation)"]
     Service --> Json["json_util (json-c + RAII)"]
+    Server --> Vocab["vocab_service, vocab_generator (prompts, output parsing)"]
+    Vocab --> Json
     Server --> Db["db (SQLite3 WAL + std::mutex)"]
     Server --> Gate["std::counting_semaphore<1>"]
     Gate --> Gemma["gemma_client (libcurl Unix socket)"]
@@ -72,7 +74,7 @@ Key separation rule: **`study_service.h` and `json_util.h` do not include** `<op
 
 ---
 
-## 5. Planned directory structure
+## 5. Directory structure
 
 ```text
 EngStud_https/
@@ -90,6 +92,8 @@ EngStud_https/
 │   │   ├── handles.h                    # RAII deleters + Fd
 │   │   ├── json_util.h                  # Thin wrapper around json-c (no SSL/SQL/curl)
 │   │   ├── study_service.h              # Pure SM-2 logic, quiz validation, prompt budget
+│   │   ├── vocab_service.h              # Translation prompt and output parsing
+│   │   ├── vocab_generator.h            # Word generation prompt, avoid list, output parsing
 │   │   ├── llm_client.h                 # ILlmClient interface (easy to mock in tests)
 │   │   ├── gemma_client.h               # Implementation using libcurl + Unix socket
 │   │   ├── db.h                         # SQLite3 (WAL, mutex, prepared statements)
@@ -98,6 +102,8 @@ EngStud_https/
 │   │   ├── main.cpp
 │   │   ├── json_util.cpp
 │   │   ├── study_service.cpp
+│   │   ├── vocab_service.cpp
+│   │   ├── vocab_generator.cpp
 │   │   ├── gemma_client.cpp
 │   │   ├── db.cpp
 │   │   └── tls_server.cpp
@@ -106,6 +112,11 @@ EngStud_https/
 │       ├── test_json_util.cpp
 │       ├── test_study_service.cpp
 │       ├── test_db.cpp
+│       ├── test_card_delete.cpp
+│       ├── test_cards_bulk.cpp
+│       ├── test_vocab_service.cpp
+│       ├── test_vocab_generator.cpp
+│       ├── test_vocab_api.cpp
 │       ├── test_gemma_client.cpp
 │       └── test_static_path.cpp
 └── frontend/                            # (Phase 2 — simple React + TypeScript + Vite)
@@ -115,16 +126,31 @@ EngStud_https/
     └── src/
         ├── App.tsx
         ├── api.ts
+        ├── vocabGeneration.ts       # Batch loop of "Generate words" (stop, skipped words)
+        ├── vocabImport.ts           # Word extraction for Import
+        ├── pdfText.ts               # PDF text extraction (pdfjs-dist)
+        ├── readingChunks.ts         # Splits a passage into chunks and word tokens
+        ├── wordContext.ts           # Phrase extension and the sentence around a word
+        ├── latestOnly.ts            # One lookup at a time; only the newest answer counts
+        ├── speech.ts                # Web Speech API wrapper
+        ├── i18n/                    # EN/PL interface
+        │   ├── dictionary.ts        # All interface texts
+        │   ├── language.ts          # Language context, choice kept in localStorage
+        │   └── messages.ts          # Translates known errors when they are shown
         └── tabs/
             ├── TutorTab.tsx             # Conversation / Corrections + Web Speech API microphone
             ├── CardsTab.tsx             # SM-2 flashcards
+            ├── VocabGenerator.tsx       # "Generate words" form on the Cards tab
+            ├── DeleteCardButton.tsx     # Delete a card, with inline confirmation
             ├── GrammarTab.tsx           # Grammar quizzes
-            └── ReadingTab.tsx           # Reading + adding words to flashcards
+            ├── ReadingTab.tsx           # Reading + meaning of the clicked word or phrase
+            ├── WordCardPanel.tsx        # Meaning and card form under the clicked chunk
+            └── ImportTab.tsx            # Vocabulary import and bulk saving
 ```
 
 ---
 
-## 6. Planned REST API contracts (`/api/*`)
+## 6. REST API routes (`/api/*`)
 
 | Method and path | Description |
 |---|---|
@@ -132,6 +158,11 @@ EngStud_https/
 | `GET /api/cards` | List of flashcards (`?due=1` for only those due for review, with `LIMIT`) |
 | `POST /api/cards` | Add a new flashcard (`front`, `back`, `example`, `source`) |
 | `POST /api/cards/review` | SM-2 review grade (`cardId`, `quality` 0–5) + history entry |
+| `POST /api/cards/delete` | Delete a card (`cardId`); its review history goes with it (`ON DELETE CASCADE`); `404` if unknown |
+| `POST /api/cards/lookup` | Which of the given fronts already have a card |
+| `POST /api/cards/bulk` | Add many cards, skipping duplicate fronts |
+| `POST /api/vocab/translate` | Polish translations by `gemma4:4B`, using an optional context sentence |
+| `POST /api/vocab/generate` | `gemma4:4B` writes up to 10 new cards for a CEFR level and topic; the server skips known words and saves the rest |
 | `POST /api/tutor/chat` | Conversation or sentence correction by `gemma4:4B` (`503` when the model is busy) |
 | `POST /api/quiz/grammar` | Generate or check a short grammar quiz |
 | `GET /api/reading` | List of saved reading texts (split into chunks) |

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useT } from "../i18n/language";
+import { errorMessage, type UiMessage } from "../i18n/messages";
 import type { ApiClient, CefrLevel, GeneratedCard } from "../types";
 import { generateVocabulary } from "../vocabGeneration";
 import { utf8Length } from "../wordContext";
@@ -29,6 +31,7 @@ const MAX_TOPIC_BYTES = 80;
  * - All model text is rendered as plain text.
  */
 export function VocabGenerator({ api, onSaved }: VocabGeneratorProps) {
+  const t = useT();
   const [level, setLevel] = useState<CefrLevel>("B1");
   const [topic, setTopic] = useState("");
   const [total, setTotal] = useState(10);
@@ -36,8 +39,8 @@ export function VocabGenerator({ api, onSaved }: VocabGeneratorProps) {
   // Only for the button: the loop reads stopRequested.
   const [stopping, setStopping] = useState(false);
   const [cards, setCards] = useState<GeneratedCard[]>([]);
-  const [summary, setSummary] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [summary, setSummary] = useState<UiMessage | null>(null);
+  const [error, setError] = useState<UiMessage | null>(null);
   // Refs, not state: the running loop must see the newest value.
   const stopRequested = useRef(false);
   const unmounted = useRef(false);
@@ -54,7 +57,7 @@ export function VocabGenerator({ api, onSaved }: VocabGeneratorProps) {
     event.preventDefault();
     if (utf8Length(topic.trim()) > MAX_TOPIC_BYTES) {
       setSummary(null);
-      setError("The topic is too long. Use a shorter one.");
+      setError({ text: (t) => t.vocabGenerator.topicTooLong });
       return;
     }
     stopRequested.current = false;
@@ -75,19 +78,17 @@ export function VocabGenerator({ api, onSaved }: VocabGeneratorProps) {
         },
         () => stopRequested.current || unmounted.current
       );
+      const count = saved;
       if (outcome === "done") {
-        setSummary(`Saved ${saved} words.`);
+        setSummary({ text: (t) => t.vocabGenerator.done(count) });
       } else if (outcome === "stopped") {
-        setSummary(`Stopped. Saved ${saved} of ${total} words.`);
+        setSummary({ text: (t) => t.vocabGenerator.stopped(count, total) });
       } else {
-        setSummary(
-          `Saved ${saved} of ${total} words. The model found no more new words. ` +
-            "Try another topic or level."
-        );
+        setSummary({ text: (t) => t.vocabGenerator.exhausted(count, total) });
       }
     } catch (reason) {
       failed = true;
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(errorMessage(reason));
     }
     if (unmounted.current) return;
     setRunning(false);
@@ -100,14 +101,13 @@ export function VocabGenerator({ api, onSaved }: VocabGeneratorProps) {
   }
 
   const status = running
-    ? `Saved ${cards.length} of ${total} words... A batch can take about a minute. ` +
-      "Leaving this tab ends the run after the current batch."
-    : summary;
+    ? t.vocabGenerator.progress(cards.length, total)
+    : (summary?.text(t) ?? null);
 
   return (
     <form className="stack" onSubmit={(event) => void generate(event)}>
-      <h3>Generate words</h3>
-      <label htmlFor="generate-level">Level</label>
+      <h3>{t.vocabGenerator.heading}</h3>
+      <label htmlFor="generate-level">{t.vocabGenerator.level}</label>
       <select
         id="generate-level"
         className="select"
@@ -121,7 +121,7 @@ export function VocabGenerator({ api, onSaved }: VocabGeneratorProps) {
           </option>
         ))}
       </select>
-      <label htmlFor="generate-topic">Topic (optional)</label>
+      <label htmlFor="generate-topic">{t.vocabGenerator.topicOptional}</label>
       <input
         id="generate-topic"
         className="input"
@@ -129,7 +129,7 @@ export function VocabGenerator({ api, onSaved }: VocabGeneratorProps) {
         disabled={running}
         onChange={(event) => setTopic(event.target.value)}
       />
-      <label htmlFor="generate-count">Number of words</label>
+      <label htmlFor="generate-count">{t.vocabGenerator.wordCount}</label>
       <select
         id="generate-count"
         className="select"
@@ -145,11 +145,11 @@ export function VocabGenerator({ api, onSaved }: VocabGeneratorProps) {
       </select>
       <div className="row">
         <button type="submit" className="btn btn-primary" disabled={running}>
-          Generate and save
+          {t.vocabGenerator.generateAndSave}
         </button>
         {running && (
           <button type="button" className="btn" disabled={stopping} onClick={stop}>
-            {stopping ? "Stopping..." : "Stop"}
+            {stopping ? t.vocabGenerator.stopping : t.vocabGenerator.stop}
           </button>
         )}
       </div>
@@ -161,7 +161,7 @@ export function VocabGenerator({ api, onSaved }: VocabGeneratorProps) {
       )}
       {error !== null && (
         <div className="error-banner" role="alert">
-          {error}
+          {error.text(t)}
         </div>
       )}
 
@@ -169,8 +169,10 @@ export function VocabGenerator({ api, onSaved }: VocabGeneratorProps) {
         <ul>
           {cards.map((card) => (
             <li key={card.front}>
-              <strong>{card.front}</strong> - <span>{card.back}</span>
-              <div className="muted">{card.example}</div>
+              <strong lang="en">{card.front}</strong> - <span lang="pl">{card.back}</span>
+              <div className="muted" lang="en">
+                {card.example}
+              </div>
             </li>
           ))}
         </ul>

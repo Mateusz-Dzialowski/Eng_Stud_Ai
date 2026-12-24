@@ -12,6 +12,8 @@ import {
   type SpeechController,
   type SpeechWindowLike,
 } from "../speech";
+import { useT } from "../i18n/language";
+import { errorMessage, type UiMessage } from "../i18n/messages";
 import type { ApiClient, ChatHistoryItem, TutorReply } from "../types";
 
 export interface TutorTabProps {
@@ -35,7 +37,7 @@ export interface TutorSession {
   /** Unsent text of the message field. */
   draft: string;
   /** Last error shown to the learner, or null when there is none. */
-  error: string | null;
+  error: UiMessage | null;
 }
 
 export const EMPTY_TUTOR_SESSION: TutorSession = {
@@ -48,10 +50,6 @@ export const EMPTY_TUTOR_SESSION: TutorSession = {
 /** Limits for the history sent with a request; the screen still shows every turn. */
 const MAX_HISTORY_MESSAGES = 20;
 const MAX_HISTORY_CHARS = 16000;
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : "Something went wrong";
-}
 
 function toHistory(turns: ChatTurn[]): ChatHistoryItem[] {
   const history: ChatHistoryItem[] = [];
@@ -78,6 +76,7 @@ function toHistory(turns: ChatTurn[]): ChatHistoryItem[] {
  * - Displays a clear status message when the local model is busy (HTTP 503) or fails (HTTP 502).
  */
 export function TutorTab({ api, speechWindow, sessionState }: TutorTabProps) {
+  const t = useT();
   const localState = useState(EMPTY_TUTOR_SESSION);
   const [{ turns, pending, draft, error }, setSession] = sessionState ?? localState;
   const [listening, setListening] = useState(false);
@@ -97,7 +96,7 @@ export function TutorTab({ api, speechWindow, sessionState }: TutorTabProps) {
     setSession((s) => ({ ...s, draft: text }));
   }
 
-  function setError(message: string | null) {
+  function setError(message: UiMessage | null) {
     setSession((s) => ({ ...s, error: message }));
   }
 
@@ -111,7 +110,7 @@ export function TutorTab({ api, speechWindow, sessionState }: TutorTabProps) {
     const controller: SpeechController = createSpeechController(
       {
         onTranscript: (text) => setDraft(typedText ? `${typedText} ${text}` : text),
-        onError: setError,
+        onError: (message) => setError(errorMessage(new Error(message))),
         onEnd: () => {
           // A late event from an aborted session must not affect a newer one.
           if (speechRef.current !== controller) return;
@@ -150,7 +149,7 @@ export function TutorTab({ api, speechWindow, sessionState }: TutorTabProps) {
       setSession((s) => ({
         ...s,
         pending: null,
-        error: errorText(reason),
+        error: errorMessage(reason),
         // Give the message back so it can be retried, unless something new was typed.
         draft: s.draft || message,
       }));
@@ -176,7 +175,7 @@ export function TutorTab({ api, speechWindow, sessionState }: TutorTabProps) {
       });
       setSaveState(index, "saved");
     } catch (reason) {
-      setError(errorText(reason));
+      setError(errorMessage(reason));
       setSaveState(index, "unsaved");
     }
   }
@@ -184,31 +183,36 @@ export function TutorTab({ api, speechWindow, sessionState }: TutorTabProps) {
   return (
     <section className="panel stack">
       {turns.length === 0 && pending === null && (
-        <p className="muted">Write a sentence in English to start the conversation.</p>
+        <p className="muted">{t.tutor.intro}</p>
       )}
 
-      <div className="message-list" role="log" aria-label="Conversation" ref={listRef}>
+      <div className="message-list" role="log" aria-label={t.tutor.conversationLabel} ref={listRef}>
         {turns.map((turn, index) => (
           // Turns are only ever appended, so the index is a stable key.
           <div className="stack" key={index}>
-            <div className="message message-user">{turn.userSentence}</div>
+            <div className="message message-user" lang="en">
+              {turn.userSentence}
+            </div>
             <div className="message message-assistant">
-              <div>{turn.reply.reply_en}</div>
+              <div lang="en">{turn.reply.reply_en}</div>
               {!turn.reply.parsed_structured && (
-                <div className="muted">No correction available for this reply.</div>
+                <div className="muted">{t.tutor.noCorrection}</div>
               )}
               {turn.reply.correction_pl.trim() && (
-                <div className="correction-box">{turn.reply.correction_pl}</div>
+                <div className="correction-box" lang="pl">
+                  {turn.reply.correction_pl}
+                </div>
               )}
               {turn.reply.corrected_sentence.trim() && (
                 <div className="correction-box stack">
                   <div>
-                    <strong>Corrected:</strong> {turn.reply.corrected_sentence}
+                    <strong>{t.tutor.corrected}</strong>{" "}
+                    <span lang="en">{turn.reply.corrected_sentence}</span>
                   </div>
                   <div className="row">
                     {turn.saveState === "saved" ? (
                       <span className="status-ok" role="status">
-                        Saved to flashcards
+                        {t.tutor.savedToCards}
                       </span>
                     ) : (
                       <button
@@ -217,7 +221,7 @@ export function TutorTab({ api, speechWindow, sessionState }: TutorTabProps) {
                         disabled={turn.saveState === "saving"}
                         onClick={() => void saveFlashcard(index, turn)}
                       >
-                        Save as flashcard
+                        {t.tutor.saveAsCard}
                       </button>
                     )}
                   </div>
@@ -228,15 +232,17 @@ export function TutorTab({ api, speechWindow, sessionState }: TutorTabProps) {
         ))}
         {pending !== null && (
           <>
-            <div className="message message-user">{pending}</div>
-            <div className="muted">Waiting for the tutor...</div>
+            <div className="message message-user" lang="en">
+              {pending}
+            </div>
+            <div className="muted">{t.tutor.waiting}</div>
           </>
         )}
       </div>
 
       {error !== null && (
         <div className="error-banner" role="alert">
-          {error}
+          {error.text(t)}
         </div>
       )}
 
@@ -244,8 +250,9 @@ export function TutorTab({ api, speechWindow, sessionState }: TutorTabProps) {
         <input
           type="text"
           className="input"
-          aria-label="Your message"
-          placeholder="Type a sentence in English"
+          lang="en"
+          aria-label={t.tutor.messageLabel}
+          placeholder={t.tutor.messagePlaceholder}
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
@@ -263,7 +270,7 @@ export function TutorTab({ api, speechWindow, sessionState }: TutorTabProps) {
             className="btn btn-primary"
             disabled={pending !== null || draft.trim().length === 0}
           >
-            Send
+            {t.tutor.send}
           </button>
           {isSpeechRecognitionSupported(speechWindow) && (
             <button
@@ -272,7 +279,7 @@ export function TutorTab({ api, speechWindow, sessionState }: TutorTabProps) {
               disabled={pending !== null}
               onClick={toggleDictation}
             >
-              {listening ? "Stop dictation" : "Dictate"}
+              {listening ? t.tutor.stopDictation : t.tutor.dictate}
             </button>
           )}
         </div>

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
+import { useT } from "../i18n/language";
+import { errorMessage, type UiMessage } from "../i18n/messages";
 import type { ApiClient } from "../types";
 
 /** Progress of looking up the meaning of the selected word or phrase. */
 export type MeaningState =
   | { status: "loading" }
   | { status: "ready"; back: string }
-  | { status: "error"; message: string };
+  | { status: "error"; message: UiMessage };
 
 export interface WordCardPanelProps {
   api: Pick<ApiClient, "createCard">;
@@ -40,12 +42,13 @@ export function WordCardPanel({
   onAddNext,
   onReset,
 }: WordCardPanelProps): ReactElement {
+  const t = useT();
   // null means "not typed yet", so the meaning from the model can be shown.
   const [typedBack, setTypedBack] = useState<string | null>(null);
   const [exampleText, setExampleText] = useState(example);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiMessage | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const back = typedBack ?? (meaning.status === "ready" ? meaning.back : "");
 
@@ -56,7 +59,7 @@ export function WordCardPanel({
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!back.trim()) {
-      setError("Back / Meaning is required.");
+      setError({ text: (t) => t.wordPanel.backMeaningRequired });
       return;
     }
     setSaving(true);
@@ -70,7 +73,7 @@ export function WordCardPanel({
       });
       setSaved(true);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(errorMessage(reason));
     } finally {
       setSaving(false);
     }
@@ -82,66 +85,68 @@ export function WordCardPanel({
       <div className="row">
         {onAddPrevious && (
           <button type="button" className="btn" onClick={onAddPrevious}>
-            Add previous word
+            {t.wordPanel.addPreviousWord}
           </button>
         )}
         {onAddNext && (
           <button type="button" className="btn" onClick={onAddNext}>
-            Add next word
+            {t.wordPanel.addNextWord}
           </button>
         )}
         {onReset && (
           <button type="button" className="btn" onClick={onReset}>
-            Reset
+            {t.wordPanel.reset}
           </button>
         )}
       </div>
 
       {meaning.status === "loading" && (
         <p className="muted" role="status">
-          Looking up the meaning...
+          {t.wordPanel.lookingUp}
         </p>
       )}
       {meaning.status === "error" && (
         <div className="error-banner" role="alert">
-          {meaning.message}{" "}
+          {meaning.message.text(t)}{" "}
           <button type="button" className="btn" onClick={onRetry}>
-            Try again
+            {t.wordPanel.tryAgain}
           </button>
         </div>
       )}
-      {known && <p className="muted">Already in your flashcards.</p>}
+      {known && <p className="muted">{t.wordPanel.alreadyKnown}</p>}
 
       {saved ? (
         <p className="correction-box" role="status">
-          {`Saved "${word}" as a flashcard.`}
+          {t.wordPanel.saved(word)}
         </p>
       ) : (
         <form className="stack" onSubmit={(event) => void save(event)}>
-          <label htmlFor="word-front">Front</label>
-          <input id="word-front" className="input" value={word} readOnly />
-          <label htmlFor="word-back">Back / Meaning</label>
+          <label htmlFor="word-front">{t.common.front}</label>
+          <input id="word-front" className="input" lang="en" value={word} readOnly />
+          <label htmlFor="word-back">{t.wordPanel.backMeaning}</label>
           <input
             id="word-back"
             className="input"
+            lang="pl"
             required
             value={back}
             onChange={(event) => setTypedBack(event.target.value)}
           />
-          <label htmlFor="word-example">Example (optional)</label>
+          <label htmlFor="word-example">{t.common.exampleOptional}</label>
           <input
             id="word-example"
             className="input"
+            lang="en"
             value={exampleText}
             onChange={(event) => setExampleText(event.target.value)}
           />
           {error !== null && (
             <div className="error-banner" role="alert">
-              {error}
+              {error.text(t)}
             </div>
           )}
           <button type="submit" className="btn btn-primary" disabled={saving || known}>
-            Save card
+            {t.wordPanel.saveCard}
           </button>
         </form>
       )}
