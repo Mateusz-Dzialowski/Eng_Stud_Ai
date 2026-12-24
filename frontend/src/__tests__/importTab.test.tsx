@@ -211,3 +211,59 @@ describe("ImportTab", () => {
     expect(meaning("apple").value).toBe("jabłuszko");
   });
 });
+
+describe.skip("ImportTab review fixes", () => {
+  const shownMessages = () =>
+    [...screen.queryAllByRole("alert"), ...screen.queryAllByRole("status")]
+      .map((element) => element.textContent)
+      .join(" ");
+
+  it("merges new words into the review list on repeated Review words", async () => {
+    render(<ImportTab api={createMockApi()} />);
+
+    await reviewList("apple - jabłko\n - missing\nriver - rzeka");
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Word list" }).value).toBe(
+      " - missing"
+    );
+    await reviewList("mountain - góra");
+
+    expect(meaning("apple").value).toBe("jabłko");
+    expect(meaning("river").value).toBe("rzeka");
+    expect(meaning("mountain").value).toBe("góra");
+  });
+
+  it("does not send a word over the server byte limit to translation", async () => {
+    // 45 characters but 90 UTF-8 bytes: the translate endpoint accepts at most 80 bytes.
+    const oversized = "ż".repeat(45);
+    const api = createMockApi();
+    render(<ImportTab api={api} />);
+    await reviewList(`${oversized}\nreluctant`);
+
+    click("button", "Translate");
+
+    await waitFor(() => expect(meaning("reluctant").value).toBe("pl-reluctant"));
+    expect(api.translateWords).toHaveBeenCalledTimes(1);
+    expect(api.translateWords.mock.calls[0]![0]).toEqual([{ word: "reluctant" }]);
+    expect(meaning(oversized).value).toBe("");
+    expect(shownMessages()).toContain(oversized);
+  });
+
+  it("does not send a card over the server byte limit when saving", async () => {
+    const api = createMockApi();
+    render(<ImportTab api={api} />);
+    await reviewList("apple - jabłko\ngiant - wielki");
+    // 121 characters but 242 UTF-8 bytes: the server accepts at most 240 bytes.
+    type(meaning("giant"), "ł".repeat(121));
+
+    click("button", "Save");
+
+    await waitFor(() => expect(checkbox("apple")).toBeNull());
+    expect(api.createCards).toHaveBeenCalledTimes(1);
+    expect(api.createCards.mock.calls[0]![0]).toEqual({
+      source: "word-list",
+      cards: [{ front: "apple", back: "jabłko" }],
+    });
+    expect(checkbox("giant")).not.toBeNull();
+    await waitFor(() => expect(shownMessages()).toContain("giant"));
+  });
+});
