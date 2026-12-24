@@ -12,18 +12,20 @@ DB_FILE="${ROOT_DIR}/data/engstud.db"
 
 print_help() {
   cat <<'HELP'
-Usage: ./scripts/run_server.sh [--build] [--try] [server options]
+Usage: ./scripts/run_server.sh [--no-build] [--try] [server options]
+
+Builds the backend and the frontend, then starts the server.
 
 Script options (any position):
-  --build     build the backend and the frontend, then start the server
+  --no-build  start the last build without building again
   --try       use the practice database tmp/try.db instead of data/engstud.db
   -h, --help  show this help
 
 All other arguments are passed to the server and override the script defaults.
 
 Examples:
-  ./scripts/run_server.sh --build      first run and after every code update
-  ./scripts/run_server.sh              start the server
+  ./scripts/run_server.sh              build and start the current code
+  ./scripts/run_server.sh --no-build   start at once
   ./scripts/run_server.sh --try        try things out without touching your cards
   ./scripts/run_server.sh --port 9443  use another port
 
@@ -31,7 +33,7 @@ Server options: build/engstud_server --help (available after a build)
 HELP
 }
 
-build=false
+build=true
 try=false
 user_cert=false
 user_key=false
@@ -41,7 +43,8 @@ server_args=()
 # Take out the script's own options and keep everything else for the server.
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --build) build=true ;;
+    --no-build) build=false ;;
+    --build) ;; # The default now; still accepted because it used to be an option.
     --try) try=true ;;
     -h | --help)
       print_help
@@ -65,6 +68,7 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
+# Always built by default, so that an old build is never started by mistake.
 # "set -e" stops the script if any build step fails.
 if [[ "${build}" == true ]]; then
   cmake -S "${ROOT_DIR}" -B "${BUILD_DIR}"
@@ -77,7 +81,7 @@ fi
 
 if [[ ! -x "${SERVER_BIN}" ]]; then
   echo "Missing backend binary: ${SERVER_BIN}" >&2
-  echo "Build and start with: ./scripts/run_server.sh --build" >&2
+  echo "Build and start with: ./scripts/run_server.sh" >&2
   exit 1
 fi
 
@@ -104,7 +108,7 @@ fi
 
 if [[ ! -f "${STATIC_DIR}/index.html" ]]; then
   echo "Missing frontend build: ${STATIC_DIR}/index.html" >&2
-  echo "Build and start with: ./scripts/run_server.sh --build" >&2
+  echo "Build and start with: ./scripts/run_server.sh" >&2
   exit 1
 fi
 

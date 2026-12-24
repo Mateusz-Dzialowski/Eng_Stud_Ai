@@ -104,40 +104,17 @@ Copy **only `certs/ca.crt`** to other devices. Never share `ca.key` or `server.k
 
 Anyone who obtains `ca.key` can issue certificates that your devices will trust, so keep it private and remove the CA from your devices when you stop using the app.
 
-### 4. Build
-
-One command builds the backend and the frontend, then starts the server. Use it the first time and after every code update:
-
-```sh
-# --build: configure and compile the backend, build the frontend, then start
-./scripts/run_server.sh --build
-```
-
-It installs the frontend packages only when `frontend/node_modules` is missing. If an update changed them, run `npm --prefix frontend ci` first (`ci` reinstalls exactly the versions from `package-lock.json`).
-
-To build without starting the server:
-
-```sh
-# -S .: source directory; -B build: output directory for the build files
-cmake -S . -B build
-
-# --build build: compile everything configured in build/; -j 4: four jobs at once
-cmake --build build -j 4
-
-# --prefix frontend: run npm inside the frontend/ directory
-npm --prefix frontend ci
-npm --prefix frontend run build
-```
-
-### 5. Run
-
-When nothing has changed since the last build:
+### 4. Build and run
 
 ```sh
 ./scripts/run_server.sh
 ```
 
-The script listens on `0.0.0.0:8443`, stores data in `data/engstud.db` and prints which database it uses. Open:
+The script builds the backend and the frontend, then starts the server, so it always runs the current code. Only changed C++ files are compiled again.
+
+It installs the frontend packages only when `frontend/node_modules` is missing. If an update changed them, run `npm --prefix frontend ci` first (`ci` reinstalls exactly the versions from `package-lock.json`).
+
+The server listens on `0.0.0.0:8443` and stores data in `data/engstud.db`; the script prints which database it uses. Open:
 
 - `https://localhost:8443` on the same computer
 - `https://<YOUR_LAN_IP>:8443` from another device on the same network
@@ -151,7 +128,14 @@ To try things out without touching your real flashcards:
 ./scripts/run_server.sh --try
 ```
 
-The script's own options are `--build`, `--try` and `--help` (or `-h`). Other options are passed to the server and override the defaults:
+To start the last build without building again:
+
+```sh
+# --no-build: skip the build
+./scripts/run_server.sh --no-build
+```
+
+The script's own options are `--no-build`, `--try` and `--help` (or `-h`). Other options are passed to the server and override the defaults:
 
 ```sh
 # --port: listen on a different HTTPS port
@@ -169,9 +153,19 @@ To list all server options (`--host`, `--port`, `--cert`, `--key`, `--static-dir
 
 #### Without the script
 
-After a build, this command does the same as `./scripts/run_server.sh` when run from the repository root:
+The same steps by hand, from the repository root:
 
 ```sh
+# -S .: source directory; -B build: output directory for the build files
+cmake -S . -B build
+
+# --build build: compile everything configured in build/; -j 4: four jobs at once
+cmake --build build -j 4
+
+# --prefix frontend: run npm inside the frontend/ directory
+npm --prefix frontend ci
+npm --prefix frontend run build
+
 # --host: address to listen on (0.0.0.0 means all network interfaces)
 # --port: HTTPS port
 # --cert: server certificate
@@ -181,7 +175,7 @@ After a build, this command does the same as `./scripts/run_server.sh` when run 
 ./build/engstud_server --host 0.0.0.0 --port 8443 --cert certs/server.crt --key certs/server.key --static-dir frontend/dist --db data/engstud.db
 ```
 
-### 6. Free the memory afterwards
+### 5. Free the memory afterwards
 
 ```sh
 # unload: remove the model from RAM; the downloaded files stay on disk
