@@ -360,3 +360,47 @@ describe("Word meaning in ReadingTab", () => {
     expect(container.querySelector("img")).toBeNull();
   });
 });
+
+describe("Word meaning review fixes: clicking the selected word again", () => {
+  it("keeps the typed meaning and example and asks only once", async () => {
+    const api = createMockApi();
+    await openPassage(api);
+    click("give");
+    await waitForMeaning("pl-give");
+    type(backField(), "dawać");
+    type(exampleField(), "My own example.");
+
+    click("give");
+
+    expect(backField().value).toBe("dawać");
+    expect(exampleField().value).toBe("My own example.");
+    expect(translatedWords(api)).toEqual(["give"]);
+    expect(api.findKnownFronts).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends no second lookup when the first one is still running", async () => {
+    const api = createMockApi();
+    const translations = holdTranslations(api);
+    await openPassage(api);
+
+    click("give");
+    click("give");
+    await translations.answer("give");
+
+    expect(translatedWords(api)).toEqual(["give"]);
+    expect(backField().value).toBe("pl-give");
+  });
+
+  it("still selects the word alone when a phrase is selected", async () => {
+    const api = createMockApi();
+    await openPassage(api);
+    click("give");
+    click("Add next word");
+    await waitForMeaning("pl-give up");
+
+    click("give");
+
+    await waitForMeaning("pl-give");
+    expect(button("up").getAttribute("aria-pressed")).not.toBe("true");
+  });
+});

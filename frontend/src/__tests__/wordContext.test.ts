@@ -163,3 +163,28 @@ describe("sentenceAround", () => {
     });
   });
 });
+
+describe("sentenceAround review fixes: abbreviations", () => {
+  it.each(["Brown", "Mr"])("does not end a sentence after Mr. when %j is selected", (word) => {
+    expect(sentence("Mr. Brown went home. He slept.", word)).toBe("Mr. Brown went home.");
+  });
+
+  it.each(["Mr", "Mrs", "Ms", "Dr", "Prof", "St", "vs", "e.g", "i.e"])(
+    "does not end a sentence after %s.",
+    (abbreviation) => {
+      const text = `We met ${abbreviation}. Smith there. He slept.`;
+
+      expect(sentence(text, "Smith")).toBe(`We met ${abbreviation}. Smith there.`);
+    }
+  );
+
+  it("knows an abbreviation after an opening bracket", () => {
+    const text = "Bring fruit (e.g. apples) today. Thanks.";
+
+    expect(sentence(text, "apples")).toBe("Bring fruit (e.g. apples) today.");
+  });
+
+  it.each(["best", "Sms"])("still ends a sentence after %s.", (word) => {
+    expect(sentence(`She is the ${word}. He slept.`, "slept")).toBe("He slept.");
+  });
+});

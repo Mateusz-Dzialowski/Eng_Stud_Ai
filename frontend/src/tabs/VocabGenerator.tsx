@@ -17,7 +17,8 @@ const MAX_TOPIC_BYTES = 80;
 /**
  * Form that asks the local model for new words and saves them as flashcards.
  * - Fields: "Level" (A1-C1, default B1), "Topic (optional)", "Number of words" (5, 10, 20;
- *   default 10). "Generate and save" starts a run, "Stop" ends it after the current batch.
+ *   default 10). "Generate and save" starts a run, "Stop" ends it after the current batch
+ *   and shows "Stopping..." (disabled) until then.
  * - Shows the progress in role="status" and the list of saved cards (word, meaning, example).
  * - Shows an error in role="alert" and keeps the cards saved by earlier batches.
  * - Unmounting ends the run after the current batch and reports no errors.
@@ -28,6 +29,8 @@ export function VocabGenerator({ api, onSaved }: VocabGeneratorProps) {
   const [topic, setTopic] = useState("");
   const [total, setTotal] = useState(10);
   const [running, setRunning] = useState(false);
+  // Only for the button: the loop reads stopRequested.
+  const [stopping, setStopping] = useState(false);
   const [cards, setCards] = useState<GeneratedCard[]>([]);
   const [summary, setSummary] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +54,7 @@ export function VocabGenerator({ api, onSaved }: VocabGeneratorProps) {
       return;
     }
     stopRequested.current = false;
+    setStopping(false);
     setRunning(true);
     setCards([]);
     setSummary(null);
@@ -82,6 +86,11 @@ export function VocabGenerator({ api, onSaved }: VocabGeneratorProps) {
     if (unmounted.current) return;
     setRunning(false);
     if (saved > 0) onSaved();
+  }
+
+  function stop() {
+    stopRequested.current = true;
+    setStopping(true);
   }
 
   const status = running
@@ -133,8 +142,8 @@ export function VocabGenerator({ api, onSaved }: VocabGeneratorProps) {
           Generate and save
         </button>
         {running && (
-          <button type="button" className="btn" onClick={() => (stopRequested.current = true)}>
-            Stop
+          <button type="button" className="btn" disabled={stopping} onClick={stop}>
+            {stopping ? "Stopping..." : "Stop"}
           </button>
         )}
       </div>

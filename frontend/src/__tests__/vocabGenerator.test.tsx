@@ -298,3 +298,28 @@ describe("VocabGenerator", () => {
     expect(container.querySelector("img")).toBeNull();
   });
 });
+
+describe("VocabGenerator review fixes: Stop button", () => {
+  const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+
+  it("is disabled as Stopping... until the batch ends and is Stop again in the next run", async () => {
+    const { api, generateVocab } = createMockApi();
+    const first = deferred<GenerateVocabResult>();
+    const second = deferred<GenerateVocabResult>();
+    generateVocab.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    render(<VocabGenerator api={api} onSaved={vi.fn()} />);
+
+    fireEvent.click(button("Generate and save"));
+    fireEvent.click(button("Stop"));
+
+    expect(button("Stopping...").disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+
+    await act(async () => first.resolve(batch(makeCards(5))));
+    expect(screen.queryByRole("button", { name: "Stopping..." })).toBeNull();
+
+    fireEvent.click(button("Generate and save"));
+    expect(button("Stop").disabled).toBe(false);
+    await act(async () => second.resolve(batch(makeCards(10))));
+  });
+});

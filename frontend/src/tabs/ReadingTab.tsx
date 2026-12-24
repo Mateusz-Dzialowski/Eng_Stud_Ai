@@ -155,6 +155,15 @@ export function ReadingTab({ api, draftState }: ReadingTabProps) {
       .catch(() => {});
   }
 
+  function chooseWord(chunkIndex: number, tokenIndex: number) {
+    // Choosing the same selection again would empty the card form and repeat the lookup.
+    const alreadyChosen =
+      selection?.chunkIndex === chunkIndex &&
+      selection.range.first === tokenIndex &&
+      selection.range.last === tokenIndex;
+    if (!alreadyChosen) choose(chunkIndex, tokenIndex, { first: tokenIndex, last: tokenIndex });
+  }
+
   /** The card panel for the current selection in this chunk. */
   function renderPanel({ key, chunkIndex, clicked, range }: WordSelection, tokens: TextToken[]) {
     const previous = extendRange(tokens, range, -1);
@@ -247,9 +256,7 @@ export function ReadingTab({ api, draftState }: ReadingTabProps) {
                       type="button"
                       className="word-token"
                       aria-pressed={selected || undefined}
-                      onClick={() =>
-                        choose(chunkIndex, tokenIndex, { first: tokenIndex, last: tokenIndex })
-                      }
+                      onClick={() => chooseWord(chunkIndex, tokenIndex)}
                     >
                       {token.text}
                     </button>
