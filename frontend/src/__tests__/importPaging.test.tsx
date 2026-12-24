@@ -403,7 +403,7 @@ describe("ImportTab hides words that may not be English", () => {
   });
 });
 
-describe.skip("ImportTab selects all words", () => {
+describe("ImportTab selects all words", () => {
   const selectAll = (count: number) =>
     screen.getByRole<HTMLInputElement>("checkbox", { name: `Select all (${count})` });
   const saveButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
