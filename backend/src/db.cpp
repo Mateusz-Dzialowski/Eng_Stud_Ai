@@ -113,6 +113,17 @@ void bind_double(sqlite3* db, sqlite3_stmt* stmt, int index, double value) {
     }
 }
 
+// Makes a finished statement ready to run again with new parameters.
+void reset_stmt(sqlite3* db, sqlite3_stmt* stmt) {
+    if (sqlite3_reset(stmt) != SQLITE_OK) {
+        throw std::runtime_error(std::string("sqlite3_reset failed: ") + sqlite3_errmsg(db));
+    }
+}
+
+bool is_blank(std::string_view text) noexcept {
+    return text.find_first_not_of(" \t\r\n\v\f") == std::string_view::npos;
+}
+
 std::string read_text(sqlite3_stmt* stmt, int col) {
     const auto* ptr = reinterpret_cast<const char*>(sqlite3_column_text(stmt, col));
     const int bytes = sqlite3_column_bytes(stmt, col);
@@ -252,6 +263,11 @@ void init_schema(sqlite3* db) {
         "created_at_utc_sec INTEGER NOT NULL"
         ");"
     );
+    // Not UNIQUE, because older databases may already contain duplicated fronts.
+    exec_sql(
+        db,
+        "CREATE INDEX IF NOT EXISTS idx_cards_front_nocase ON cards(front COLLATE NOCASE);"
+    );
 }
 
 }  // namespace
@@ -321,6 +337,90 @@ std::int64_t Database::add_card(
     return sqlite3_last_insert_rowid(db_.get());
 }
 
+BulkInsertResult Database::add_cards(std::span<const NewCard> cards, std::int64_t now_utc_sec) {
+    for (const auto& card : cards) {
+        if (is_blank(card.front) || is_blank(card.back)) {
+            throw std::invalid_argument("Card front and back must not be blank");
+        }
+    }
+
+    BulkInsertResult result;
+    if (cards.empty()) {
+        return result;
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    TransactionGuard tx(db_.get());
+    // Rows inserted earlier in this transaction are visible to NOT EXISTS, so one condition
+    // covers both stored cards and duplicates inside the batch.
+    constexpr std::string_view kSql =
+        "INSERT INTO cards (front, back, example, source, next_review_utc_sec) "
+        "SELECT ?1, ?2, ?3, ?4, ?5 "
+        "WHERE NOT EXISTS (SELECT 1 FROM cards WHERE front = ?1 COLLATE NOCASE);";
+    SqliteStmtPtr stmt = prepare_stmt(db_.get(), kSql);
+    for (const auto& card : cards) {
+        bind_text(db_.get(), stmt.get(), 1, card.front);
+        bind_text(db_.get(), stmt.get(), 2, card.back);
+        bind_text(db_.get(), stmt.get(), 3, card.example);
+        bind_text(db_.get(), stmt.get(), 4, card.source);
+        bind_int64(db_.get(), stmt.get(), 5, now_utc_sec);
+
+        if (sqlite3_step(stmt.get()) != SQLITE_DONE) {
+            throw std::runtime_error(
+                std::string("bulk insert card failed: ") + sqlite3_errmsg(db_.get())
+            );
+        }
+        if (sqlite3_changes(db_.get()) == 1) {
+            ++result.created;
+        } else {
+            result.skipped_fronts.push_back(card.front);
+        }
+        reset_stmt(db_.get(), stmt.get());
+    }
+    tx.commit();
+    return result;
+}
+
+std::vector<std::string> Database::find_known_fronts(std::span<const std::string> fronts) {
+    std::vector<std::string> known;
+    if (fronts.empty()) {
+        return known;
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    constexpr std::string_view kSql =
+        "SELECT 1 FROM cards WHERE front = ?1 COLLATE NOCASE LIMIT 1;";
+    SqliteStmtPtr stmt = prepare_stmt(db_.get(), kSql);
+    for (const auto& front : fronts) {
+        bind_text(db_.get(), stmt.get(), 1, front);
+        const int rc = sqlite3_step(stmt.get());
+        if (rc == SQLITE_ROW) {
+            known.push_back(front);
+        } else if (rc != SQLITE_DONE) {
+            throw std::runtime_error(
+                std::string("find known fronts failed: ") + sqlite3_errmsg(db_.get())
+            );
+        }
+        reset_stmt(db_.get(), stmt.get());
+    }
+    return known;
+}
+
+bool Database::delete_card(std::int64_t id) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    // One statement is one transaction, and it includes the ON DELETE CASCADE that removes
+    // the review history (foreign_keys=ON). So either both are deleted or nothing is.
+    constexpr std::string_view kSql = "DELETE FROM cards WHERE id = ?;";
+    SqliteStmtPtr stmt = prepare_stmt(db_.get(), kSql);
+    bind_int64(db_.get(), stmt.get(), 1, id);
+
+    if (sqlite3_step(stmt.get()) != SQLITE_DONE) {
+        throw std::runtime_error(std::string("delete card failed: ") + sqlite3_errmsg(db_.get()));
+    }
+    // Counts only the rows of "cards", not the rows removed by the cascade.
+    return sqlite3_changes(db_.get()) == 1;
+}
+
 std::optional<Card> Database::get_card(std::int64_t id) {
     std::lock_guard<std::mutex> lock(mutex_);
     return select_card_unlocked(db_.get(), id);
@@ -361,6 +461,44 @@ std::vector<Card> Database::list_cards(bool only_due, std::int64_t now_utc_sec, 
         throw std::runtime_error(std::string("list cards failed: ") + sqlite3_errmsg(db_.get()));
     }
     return cards;
+}
+
+CardPage Database::list_cards_page(int offset, int limit) {
+    if (offset < 0) {
+        throw std::invalid_argument("offset must not be negative");
+    }
+    if (limit <= 0) {
+        throw std::invalid_argument("limit must be positive");
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    CardPage page;
+
+    constexpr std::string_view kCountSql = "SELECT COUNT(*) FROM cards;";
+    SqliteStmtPtr count = prepare_stmt(db_.get(), kCountSql);
+    if (sqlite3_step(count.get()) != SQLITE_ROW) {
+        throw std::runtime_error(std::string("count cards failed: ") + sqlite3_errmsg(db_.get()));
+    }
+    page.total = sqlite3_column_int64(count.get(), 0);
+
+    constexpr std::string_view kPageSql =
+        "SELECT id, front, back, example, source, repetitions, interval_days, "
+        "ease_factor, next_review_utc_sec "
+        "FROM cards "
+        "ORDER BY front COLLATE NOCASE, id LIMIT ? OFFSET ?;";
+    SqliteStmtPtr stmt = prepare_stmt(db_.get(), kPageSql);
+    bind_int(db_.get(), stmt.get(), 1, limit);
+    bind_int(db_.get(), stmt.get(), 2, offset);
+
+    int rc = SQLITE_OK;
+    while ((rc = sqlite3_step(stmt.get())) == SQLITE_ROW) {
+        page.cards.push_back(read_card(stmt.get()));
+    }
+    if (rc != SQLITE_DONE) {
+        throw std::runtime_error(std::string("list cards page failed: ") +
+                                 sqlite3_errmsg(db_.get()));
+    }
+    return page;
 }
 
 std::optional<Card> Database::review_card(

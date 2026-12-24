@@ -24,6 +24,14 @@ struct Card {
     std::int64_t next_review_utc_sec = 0;
 };
 
+// Flashcard content before it is stored: no row id and no SM-2 state yet.
+struct NewCard {
+    std::string front;
+    std::string back;
+    std::string example;
+    std::string source;
+};
+
 // Deterministic output of one SM-2 review step.
 struct Sm2Result {
     int repetitions = 0;

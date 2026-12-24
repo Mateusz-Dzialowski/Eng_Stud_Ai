@@ -233,6 +233,107 @@ describe("readings", () => {
   });
 });
 
+describe("vocab import endpoints", () => {
+  const cards = [{ front: "apple", back: "jabłko", example: "I eat an apple." }];
+  const words = (count: number) => Array.from({ length: count }, (_, i) => `word${i}`);
+
+  it("looks up known fronts with POST /api/cards/lookup", async () => {
+    const fetchMock = fetchReturning({ known: ["apple"] });
+
+    await expect(createApiClient(fetchMock).findKnownFronts(["apple", "river"])).resolves.toEqual([
+      "apple",
+    ]);
+
+    const sent = request(fetchMock);
+    expect(sent.method).toBe("POST");
+    expect(sent.url.pathname).toBe("/api/cards/lookup");
+    expect(sent.body).toEqual({ fronts: ["apple", "river"] });
+  });
+
+  it("creates cards with POST /api/cards/bulk", async () => {
+    const result = { created: 1, skipped: [] };
+    const fetchMock = fetchReturning(result);
+
+    await expect(
+      createApiClient(fetchMock).createCards({ source: "import", cards })
+    ).resolves.toEqual(result);
+
+    const sent = request(fetchMock);
+    expect(sent.method).toBe("POST");
+    expect(sent.url.pathname).toBe("/api/cards/bulk");
+    expect(sent.body).toEqual({ source: "import", cards });
+  });
+
+  it("translates words with POST /api/vocab/translate", async () => {
+    const result = { translations: [{ word: "apple", back: "jabłko" }] };
+    const fetchMock = fetchReturning(result);
+    const items = [{ word: "apple", context: "I eat an apple." }];
+
+    await expect(createApiClient(fetchMock).translateWords(items)).resolves.toEqual(result);
+
+    const sent = request(fetchMock);
+    expect(sent.method).toBe("POST");
+    expect(sent.url.pathname).toBe("/api/vocab/translate");
+    expect(sent.body).toEqual({ items });
+  });
+
+  it.each([0, 501])("rejects a lookup of %d fronts before fetching", async (count) => {
+    const fetchMock = fetchReturning({ known: [] });
+
+    await expectRejectedBeforeFetch(
+      createApiClient(fetchMock).findKnownFronts(words(count)),
+      fetchMock
+    );
+  });
+
+  it.each([0, 101])("rejects a bulk save of %d cards before fetching", async (count) => {
+    const fetchMock = fetchReturning({ created: 0, skipped: [] });
+    const many = words(count).map((front) => ({ front, back: "tekst" }));
+
+    await expectRejectedBeforeFetch(
+      createApiClient(fetchMock).createCards({ source: "import", cards: many }),
+      fetchMock
+    );
+  });
+
+  it.each([0, 13])("rejects a translation of %d words before fetching", async (count) => {
+    const fetchMock = fetchReturning({ translations: [] });
+
+    await expectRejectedBeforeFetch(
+      createApiClient(fetchMock).translateWords(words(count).map((word) => ({ word }))),
+      fetchMock
+    );
+  });
+
+  it("surfaces a busy model as ApiClientError 503", async () => {
+    const client = createApiClient(fetchReturning({ error: "LLM is busy" }, 503));
+
+    const promise = client.translateWords([{ word: "apple" }]);
+
+    await expect(promise).rejects.toBeInstanceOf(ApiClientError);
+    await expect(promise).rejects.toMatchObject({ status: 503 });
+    await expect(promise).rejects.toThrow(/busy/i);
+  });
+});
+
+describe("vocab generation endpoint", () => {
+  it("generates cards with POST /api/vocab/generate", async () => {
+    const result = {
+      created: [{ front: "apple", back: "jabłko", example: "I eat an apple." }],
+      skipped: ["river"],
+    };
+    const fetchMock = fetchReturning(result);
+    const input = { level: "B1" as const, topic: "food", count: 10, avoid: ["bread"] };
+
+    await expect(createApiClient(fetchMock).generateVocab(input)).resolves.toEqual(result);
+
+    const sent = request(fetchMock);
+    expect(sent.method).toBe("POST");
+    expect(sent.url.pathname).toBe("/api/vocab/generate");
+    expect(sent.body).toEqual(input);
+  });
+});
+
 describe("transport errors", () => {
   it("rejects a non-JSON error response with ApiClientError", async () => {
     const fetchMock = vi.fn<FetchLike>(

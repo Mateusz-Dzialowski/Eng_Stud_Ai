@@ -16,6 +16,20 @@ int main(int argc, char* argv[]) {
     total_failures += run_test_gemma_client();
     total_failures += run_test_static_path();
 
+    // Vocabulary import:
+    total_failures += run_test_vocab_service();
+    total_failures += run_test_cards_bulk();
+    total_failures += run_test_vocab_api();
+
+    // Vocabulary generator:
+    total_failures += run_test_vocab_generator();
+
+    // Deleting cards:
+    total_failures += run_test_card_delete();
+
+    // Word list pages and the English word check:
+    total_failures += run_test_words();
+
     // Reports failed checks by throwing instead of returning a count.
     try {
         test_api_content_type();

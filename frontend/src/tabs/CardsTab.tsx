@@ -1,15 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useT } from "../i18n/language";
+import { errorMessage, type UiMessage } from "../i18n/messages";
 import type { ApiClient, Card } from "../types";
+import { DeleteCardButton } from "./DeleteCardButton";
+import { VocabGenerator } from "./VocabGenerator";
 
 export interface CardsTabProps {
   api: ApiClient;
-}
-
-/** SM-2 grades; the array index is the quality value sent to the server. */
-const GRADE_LABELS = ["Again", "Hard", "Difficult", "OK", "Good", "Easy"] as const;
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /**
@@ -19,6 +16,7 @@ function errorMessage(error: unknown): string {
  * - Includes a form to add a new flashcard (front, back, optional example).
  */
 export function CardsTab({ api }: CardsTabProps) {
+  const t = useT();
   // A new object on every toggle click, so clicking the active mode reloads the list.
   const [query, setQuery] = useState({ dueOnly: true });
   const [queue, setQueue] = useState<Card[]>([]);
@@ -26,7 +24,7 @@ export function CardsTab({ api }: CardsTabProps) {
   const [revealedId, setRevealedId] = useState<number | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiMessage | null>(null);
   const [front, setFront] = useState("");
   const [back, setBack] = useState("");
   const [example, setExample] = useState("");
@@ -61,17 +59,23 @@ export function CardsTab({ api }: CardsTabProps) {
 
   const card = queue[0];
 
+  // Takes a graded or deleted card out of the queue.
+  function removeCard(cardId: number) {
+    setQueue((cards) => cards.filter((item) => item.id !== cardId));
+    // A late response must not hide the answer of another card.
+    setRevealedId((current) => (current === cardId ? null : current));
+    // The due batch is finished: fetch the next one, unless the mode changed meanwhile.
+    if (query.dueOnly && queue.every((item) => item.id === cardId)) {
+      setQuery((current) => (current === query ? { dueOnly: true } : current));
+    }
+  }
+
   async function grade(cardId: number, quality: number) {
     setReviewing(true);
     setError(null);
     try {
       await api.reviewCard({ cardId, quality });
-      setQueue((cards) => cards.filter((item) => item.id !== cardId));
-      setRevealedId(null);
-      // The due batch is finished: fetch the next one, unless the mode changed meanwhile.
-      if (query.dueOnly && queue.every((item) => item.id === cardId)) {
-        setQuery((current) => (current === query ? { dueOnly: true } : current));
-      }
+      removeCard(cardId);
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
@@ -88,7 +92,7 @@ export function CardsTab({ api }: CardsTabProps) {
       source: "manual",
     };
     if (!input.front || !input.back) {
-      setError("Front and back are required.");
+      setError({ text: (t) => t.cards.frontBackRequired });
       return;
     }
     setAdding(true);
@@ -119,34 +123,39 @@ export function CardsTab({ api }: CardsTabProps) {
             aria-pressed={query.dueOnly === dueOnly}
             onClick={() => setQuery({ dueOnly })}
           >
-            {dueOnly ? "Due now" : "All cards"}
+            {dueOnly ? t.cards.dueNow : t.cards.allCards}
           </button>
         ))}
-        {!loading && <span className="muted">Cards in queue: {queue.length}</span>}
+        {!loading && <span className="muted">{t.cards.inQueue(queue.length)}</span>}
       </div>
 
       {error !== null && (
         <div className="error-banner" role="alert">
-          {error}
+          {error.text(t)}
         </div>
       )}
 
       {loading ? (
-        <p className="muted">Loading cards...</p>
+        <p className="muted">{t.cards.loading}</p>
       ) : card === undefined ? (
         // After a failed load the queue is unknown, not empty.
-        error === null && <p className="muted">No cards to review.</p>
+        error === null && <p className="muted">{t.cards.noCards}</p>
       ) : (
         <div className="card-box stack">
-          <strong>{card.front}</strong>
+          <strong lang="en">{card.front}</strong>
           {revealedId === card.id ? (
             <>
               <div>{card.back}</div>
-              {card.example && <div className="muted">{card.example}</div>}
+              {card.example && (
+                <div className="muted" lang="en">
+                  {card.example}
+                </div>
+              )}
               <div className="quality-grid">
-                {GRADE_LABELS.map((label, quality) => (
+                {t.cards.grades.map((label, quality) => (
+                  // The array index is the SM-2 quality value sent to the server.
                   <button
-                    key={label}
+                    key={quality}
                     type="button"
                     className="btn"
                     disabled={reviewing}
@@ -159,23 +168,36 @@ export function CardsTab({ api }: CardsTabProps) {
             </>
           ) : (
             <button type="button" className="btn btn-primary" onClick={() => setRevealedId(card.id)}>
-              Show answer
+              {t.cards.showAnswer}
             </button>
           )}
+          {/* The key gives every card its own button, so an open question never moves on. */}
+          <DeleteCardButton
+            key={card.id}
+            api={api}
+            cardId={card.id}
+            disabled={reviewing}
+            onDeleted={(cardId) => {
+              // An older error may be about the card that is gone now.
+              setError(null);
+              removeCard(cardId);
+            }}
+          />
         </div>
       )}
 
       <form className="stack" onSubmit={(event) => void addCard(event)}>
-        <h3>New card</h3>
-        <label htmlFor="card-front">Front</label>
+        <h3>{t.cards.newCard}</h3>
+        <label htmlFor="card-front">{t.common.front}</label>
         <input
           id="card-front"
           className="input"
+          lang="en"
           required
           value={front}
           onChange={(event) => setFront(event.target.value)}
         />
-        <label htmlFor="card-back">Back</label>
+        <label htmlFor="card-back">{t.cards.back}</label>
         <input
           id="card-back"
           className="input"
@@ -183,17 +205,21 @@ export function CardsTab({ api }: CardsTabProps) {
           value={back}
           onChange={(event) => setBack(event.target.value)}
         />
-        <label htmlFor="card-example">Example (optional)</label>
+        <label htmlFor="card-example">{t.common.exampleOptional}</label>
         <input
           id="card-example"
           className="input"
+          lang="en"
           value={example}
           onChange={(event) => setExample(event.target.value)}
         />
         <button type="submit" className="btn btn-primary" disabled={adding}>
-          Add card
+          {t.cards.addCard}
         </button>
       </form>
+
+      {/* A copy of the query is a new object, so the queue is loaded again. */}
+      <VocabGenerator api={api} onSaved={() => setQuery((current) => ({ ...current }))} />
     </section>
   );
 }

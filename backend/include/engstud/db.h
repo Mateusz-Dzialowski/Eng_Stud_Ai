@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -33,6 +34,21 @@ struct SqliteStmtDeleter {
 
 using SqliteDbPtr = std::unique_ptr<sqlite3, SqliteDbDeleter>;
 using SqliteStmtPtr = std::unique_ptr<sqlite3_stmt, SqliteStmtDeleter>;
+
+// Outcome of Database::add_cards().
+struct BulkInsertResult {
+    // Number of cards inserted by this call.
+    int created = 0;
+    // Fronts of the cards skipped as duplicates, in the order and spelling of the input.
+    std::vector<std::string> skipped_fronts;
+};
+
+// One page of the stored flashcards, returned by Database::list_cards_page().
+struct CardPage {
+    std::vector<Card> cards;
+    // Number of all stored cards, not only of those on this page.
+    std::int64_t total = 0;
+};
 
 // Thread-safe SQLite3 repository for flashcards, SM-2 review history, and reading passages.
 // Holds a single connection protected by a mutex; callers must never hold this lock
@@ -61,6 +77,29 @@ public:
         std::int64_t now_utc_sec
     );
 
+    // Inserts all cards under one mutex lock and inside one SQLite transaction. New cards are
+    // due at now_utc_sec, like the ones created by add_card().
+    // Skips a card when its front equals the front of a stored card or of an earlier card in
+    // the same batch. The comparison ignores ASCII letter case only ("Apple" == "apple", but
+    // "Żaba" != "żaba"). Fronts are compared and stored as given, without trimming.
+    // Never modifies a stored card, so its text and SM-2 progress stay untouched.
+    // Returns {0, {}} for an empty batch.
+    // Throws std::invalid_argument if any front or back is blank (empty or whitespace only),
+    // and std::runtime_error if SQLite fails. After any exception no card of the batch is saved.
+    BulkInsertResult add_cards(std::span<const NewCard> cards, std::int64_t now_utc_sec);
+
+    // Returns those elements of fronts that already exist as a card front, in the order and
+    // spelling of the caller. Uses the same comparison as add_cards(): exact text except for
+    // ASCII letter case, with no wildcards. An element is returned once even if several stored
+    // cards share that front. Returns an empty vector for empty input.
+    // Throws std::runtime_error if SQLite fails.
+    std::vector<std::string> find_known_fronts(std::span<const std::string> fronts);
+
+    // Deletes the card with id together with its review history, in one transaction.
+    // Returns false if no such card exists. Throws std::runtime_error if SQLite fails; then
+    // nothing is deleted.
+    bool delete_card(std::int64_t id);
+
     // Returns the card with id, or std::nullopt if no such card exists.
     std::optional<Card> get_card(std::int64_t id);
 
@@ -68,6 +107,14 @@ public:
     // When only_due is true, returns only cards with next_review_utc_sec <= now_utc_sec.
     // Throws std::invalid_argument if limit <= 0 (SQLite treats negative LIMIT as unbounded).
     std::vector<Card> list_cards(bool only_due, std::int64_t now_utc_sec, int limit = 50);
+
+    // Returns at most limit cards, after skipping the first offset ones, together with the number
+    // of all cards. Ordered by front ignoring ASCII letter case (COLLATE NOCASE), then by id.
+    // An offset at or past the end gives no cards and the correct total. Both values are read
+    // under one mutex lock, so they belong to the same state of the table.
+    // Throws std::invalid_argument if offset < 0 or limit <= 0, and std::runtime_error if
+    // SQLite fails.
+    CardPage list_cards_page(int offset, int limit);
 
     // Atomically reads the card, computes the next SM-2 state, updates cards, and inserts
     // a review_history entry under one mutex lock and inside one SQLite transaction.

@@ -1,14 +1,21 @@
 import type {
   ApiClient,
+  BulkCardsInput,
+  BulkCardsResult,
   Card,
   ChatHistoryItem,
+  GenerateVocabInput,
+  GenerateVocabResult,
   GrammarQuestion,
   HealthStatus,
   NewCardInput,
   NewReadingInput,
   ReadingPassage,
   ReviewCardInput,
+  TranslationItem,
+  TranslationResult,
   TutorReply,
+  WordsPage,
 } from "./types";
 
 /**
@@ -34,6 +41,12 @@ const REQUEST_TIMEOUT_MS = 120_000;
 function requireText(value: string, field: string): void {
   if (value.trim().length === 0) {
     throw new Error(`${field} must not be blank`);
+  }
+}
+
+function requireCount(count: number, max: number, field: string): void {
+  if (count < 1 || count > max) {
+    throw new Error(`${field} must have 1 to ${max} items`);
   }
 }
 
@@ -121,6 +134,14 @@ export function createApiClient(
       const query = params.toString();
       return request<Card[]>(query ? `/api/cards?${query}` : "/api/cards");
     },
+    async listWords({ offset, limit }: { offset: number; limit: number }): Promise<WordsPage> {
+      return request<WordsPage>(`/api/words?offset=${offset}&limit=${limit}`);
+    },
+    async checkEnglishWords(words: string[]): Promise<string[]> {
+      requireCount(words.length, 500, "Words");
+      const response = await request<{ english: string[] }>("/api/words/check", jsonPost({ words }));
+      return response.english;
+    },
     async createCard(input: NewCardInput): Promise<Card> {
       requireText(input.front, "Card front");
       requireText(input.back, "Card back");
@@ -131,6 +152,9 @@ export function createApiClient(
         throw new Error("Review quality must be an integer from 0 to 5");
       }
       return request<Card>("/api/cards/review",jsonPost({ cardId, quality }));
+    },
+    async deleteCard(cardId: number): Promise<void> {
+      await request<{ deleted: boolean }>("/api/cards/delete", jsonPost({ cardId }));
     },
     async sendTutorMessage(
       message: string,
@@ -151,6 +175,33 @@ export function createApiClient(
       requireText(input.title, "Reading title");
       requireText(input.body, "Reading body");
       return request<ReadingPassage>("/api/reading",jsonPost(input));
+    },
+    async findKnownFronts(fronts: string[]): Promise<string[]> {
+      requireCount(fronts.length, 500, "Fronts");
+      const response = await request<{ known: string[] }>(
+        "/api/cards/lookup",
+        jsonPost({ fronts })
+      );
+      return response.known;
+    },
+    async createCards({ source, cards }: BulkCardsInput): Promise<BulkCardsResult> {
+      requireCount(cards.length, 100, "Cards");
+      for (const card of cards) {
+        requireText(card.front, "Card front");
+        requireText(card.back, "Card back");
+      }
+      return request<BulkCardsResult>("/api/cards/bulk", jsonPost({ source, cards }));
+    },
+    async translateWords(items: TranslationItem[]): Promise<TranslationResult> {
+      requireCount(items.length, 12, "Words");
+      for (const item of items) {
+        requireText(item.word, "Word");
+      }
+      return request<TranslationResult>("/api/vocab/translate", jsonPost({ items }));
+    },
+    async generateVocab(input: GenerateVocabInput): Promise<GenerateVocabResult> {
+      requireCount(input.count, 10, "Words");
+      return request<GenerateVocabResult>("/api/vocab/generate", jsonPost(input));
     },
   };
 }

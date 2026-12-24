@@ -2,6 +2,8 @@
 
 #include "engstud/json_util.h"
 #include "engstud/study_service.h"
+#include "engstud/vocab_generator.h"
+#include "engstud/vocab_service.h"
 
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -33,6 +35,12 @@ using Clock = std::chrono::steady_clock;
 
 constexpr std::size_t kMaxQueuedConnections = 32;
 constexpr std::uintmax_t kMaxStaticFileBytes = 16 * 1024 * 1024;
+constexpr std::size_t kMaxLookupFronts = 500;
+constexpr std::size_t kMaxCheckedWords = 500;
+constexpr std::size_t kMaxBulkCards = 100;
+constexpr std::size_t kMaxFrontBytes = 120;
+constexpr std::size_t kMaxBackBytes = 240;
+constexpr std::size_t kMaxExampleBytes = 400;
 constexpr std::chrono::milliseconds kPollSlice{200};
 constexpr std::chrono::seconds kLlmGateWait{2};
 constexpr std::chrono::seconds kDrainTimeout{1};
@@ -373,6 +381,19 @@ int parse_limit(std::string_view query, int default_limit, int max_limit) {
     return std::clamp(*value, 1, max_limit);
 }
 
+// Reads "offset" from query, 0 when it is missing. A non-numeric or negative value is a 400 error.
+int parse_offset(std::string_view query) {
+    const auto raw = query_param(query, "offset");
+    if (!raw) {
+        return 0;
+    }
+    const auto value = parse_number<int>(*raw);
+    if (!value || *value < 0) {
+        throw ApiError(400, "offset must be a non-negative integer");
+    }
+    return *value;
+}
+
 // Returns true if the media type is application/json, ignoring case and parameters.
 // Browsers send this type across origins only after a CORS preflight, which this server never
 // approves, so requiring it stops other websites from posting to the API.
@@ -431,10 +452,73 @@ std::int64_t required_int(const JsonValue& json, std::string_view key) {
     return *value;
 }
 
+// Returns the array stored under key, which must have between 1 and max_items elements.
+// The reference points into json, so json must outlive it.
+const JsonValue::Array& required_array(
+    const JsonValue& json,
+    std::string_view key,
+    std::size_t max_items
+) {
+    const auto* field = find_field(json, key);
+    const auto* items = field ? field->as_array() : nullptr;
+    if (!items || items->empty() || items->size() > max_items) {
+        throw ApiError(400, std::string(key) + " must be an array of 1 to " +
+                                std::to_string(max_items) + " elements");
+    }
+    return *items;
+}
+
+void check_max_bytes(std::string_view text, std::string_view key, std::size_t max_bytes) {
+    if (text.size() > max_bytes) {
+        throw ApiError(400, std::string(key) + " must not be longer than " +
+                                std::to_string(max_bytes) + " bytes");
+    }
+}
+
+JsonValue to_json_strings(const std::vector<std::string>& texts) {
+    return JsonValue::Array(texts.begin(), texts.end());
+}
+
 HttpResponse get_cards(const HttpRequest& req, Database& db) {
     const bool only_due = query_param(req.query, "due") == "1";
     const int limit = parse_limit(req.query, 50, 200);
     return json_response(200, to_json_array(db.list_cards(only_due, now_utc_sec(), limit)));
+}
+
+// GET /api/words?offset=0&limit=25 -> 200 {"total":120,"cards":[...]}, one page of all cards in
+// the order of Database::list_cards_page(); each card looks like in GET /api/cards.
+// limit is 25 by default and clamped to 1..100 like in parse_limit(); offset is 0 by default.
+// An offset past the end gives an empty list. A non-numeric limit or offset, or a negative
+// offset, is a 400 error.
+HttpResponse get_words(const HttpRequest& req, Database& db) {
+    const int offset = parse_offset(req.query);
+    const int limit = parse_limit(req.query, 25, 100);
+    const auto page = db.list_cards_page(offset, limit);
+    return json_response(200, JsonValue::Object{
+        {"total", page.total},
+        {"cards", to_json_array(page.cards)},
+    });
+}
+
+// POST /api/words/check {"words":[...]} -> 200 {"english":[...]}: the words that
+// EnglishWords::contains() accepts, with the spelling, order and repetitions of the request.
+// words must hold 1 to 500 non-empty strings of at most 120 bytes each, otherwise 400.
+HttpResponse post_words_check(const HttpRequest& req, EnglishWords& english_words) {
+    const auto json = parse_object_body(req);
+    std::vector<std::string> words;
+    for (const auto& item : required_array(json, "words", kMaxCheckedWords)) {
+        auto word = item.as_string();
+        if (!word || word->empty()) {
+            throw ApiError(400, "words must contain only non-empty strings");
+        }
+        check_max_bytes(*word, "word", kMaxFrontBytes);
+        words.push_back(std::move(*word));
+    }
+
+    std::erase_if(words, [&english_words](const std::string& word) {
+        return !english_words.contains(word);
+    });
+    return json_response(200, JsonValue::Object{{"english", to_json_strings(words)}});
 }
 
 HttpResponse post_card(const HttpRequest& req, Database& db) {
@@ -452,6 +536,53 @@ HttpResponse post_card(const HttpRequest& req, Database& db) {
     return json_response(201, to_json(*card));
 }
 
+HttpResponse post_cards_lookup(const HttpRequest& req, Database& db) {
+    const auto json = parse_object_body(req);
+    std::vector<std::string> fronts;
+    for (const auto& item : required_array(json, "fronts", kMaxLookupFronts)) {
+        auto front = item.as_string();
+        if (!front) {
+            throw ApiError(400, "fronts must contain only strings");
+        }
+        fronts.push_back(std::move(*front));
+    }
+    return json_response(200, JsonValue::Object{
+        {"known", to_json_strings(db.find_known_fronts(fronts))},
+    });
+}
+
+// Reads one element of the "cards" array. A card without its own source gets default_source.
+NewCard parse_new_card(const JsonValue& json, const std::string& default_source) {
+    NewCard card;
+    card.front = required_string(json, "front");
+    card.back = required_string(json, "back");
+    card.example = optional_string(json, "example");
+    card.source = optional_string(json, "source");
+    check_max_bytes(card.front, "front", kMaxFrontBytes);
+    check_max_bytes(card.back, "back", kMaxBackBytes);
+    check_max_bytes(card.example, "example", kMaxExampleBytes);
+    if (card.source.empty()) {
+        card.source = default_source;
+    }
+    return card;
+}
+
+HttpResponse post_cards_bulk(const HttpRequest& req, Database& db) {
+    const auto json = parse_object_body(req);
+    const auto default_source = optional_string(json, "source");
+    // All cards are validated before the first one is saved.
+    std::vector<NewCard> cards;
+    for (const auto& item : required_array(json, "cards", kMaxBulkCards)) {
+        cards.push_back(parse_new_card(item, default_source));
+    }
+
+    const auto result = db.add_cards(cards, now_utc_sec());
+    return json_response(200, JsonValue::Object{
+        {"created", result.created},
+        {"skipped", to_json_strings(result.skipped_fronts)},
+    });
+}
+
 HttpResponse post_card_review(const HttpRequest& req, Database& db) {
     const auto json = parse_object_body(req);
     const auto card_id = required_int(json, "cardId");
@@ -466,6 +597,14 @@ HttpResponse post_card_review(const HttpRequest& req, Database& db) {
         throw ApiError(404, "card not found");
     }
     return json_response(200, to_json(*card));
+}
+
+HttpResponse post_card_delete(const HttpRequest& req, Database& db) {
+    const auto json = parse_object_body(req);
+    if (!db.delete_card(required_int(json, "cardId"))) {
+        throw ApiError(404, "card not found");
+    }
+    return json_response(200, JsonValue::Object{{"deleted", true}});
 }
 
 HttpResponse get_readings(const HttpRequest& req, Database& db) {
@@ -628,6 +767,124 @@ HttpResponse post_grammar_quiz(ILlmClient& llm, std::counting_semaphore<1>& gate
         {"options", JsonValue::Array(question.options.begin(), question.options.end())},
         {"correct_index", question.correct_index},
         {"explanation_pl", question.explanation_pl},
+    });
+}
+
+HttpResponse post_vocab_translate(
+    const HttpRequest& req,
+    ILlmClient& llm,
+    std::counting_semaphore<1>& gate,
+    std::size_t context_window
+) {
+    const auto json = parse_object_body(req);
+    std::vector<TranslationItem> items;
+    for (const auto& item : required_array(json, "items", kMaxTranslationItems)) {
+        items.push_back({required_string(item, "word"), optional_string(item, "context")});
+    }
+
+    // Built before taking the gate, so an invalid request never waits for the model.
+    // This also rejects words that are too long.
+    const LlmOptions options{.max_tokens = 768};
+    const auto prompt = build_translation_prompt(
+        items, context_window, static_cast<std::size_t>(options.max_tokens));
+
+    const auto response = ask_llm(llm, gate, prompt, options);
+    const auto backs = parse_translation_output(response.content, items.size());
+    JsonValue::Array translations;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        if (backs[i]) {
+            translations.push_back(JsonValue::Object{{"word", items[i].word}, {"back", *backs[i]}});
+        }
+    }
+    if (translations.empty()) {
+        throw ApiError(502, "the language model returned no usable translations");
+    }
+    return json_response(200, JsonValue::Object{{"translations", std::move(translations)}});
+}
+
+HttpResponse post_vocab_generate(
+    const HttpRequest& req,
+    Database& db,
+    ILlmClient& llm,
+    std::counting_semaphore<1>& gate,
+    std::size_t context_window
+) {
+    const auto json = parse_object_body(req);
+    const auto level = required_string(json, "level");
+    const auto count = required_int(json, "count");
+    if (count < 1 || count > static_cast<std::int64_t>(kGeneratedWordsPerCall)) {
+        throw ApiError(400, "count must be between 1 and " +
+                                std::to_string(kGeneratedWordsPerCall));
+    }
+
+    const auto raw_topic = optional_string(json, "topic");
+    check_max_bytes(raw_topic, "topic", kMaxTopicBytes);
+    // has_control_bytes() lets a tab through, as HTTP headers may contain it.
+    if (has_control_bytes(raw_topic) || raw_topic.find('\t') != std::string::npos) {
+        throw ApiError(400, "topic must not contain control characters");
+    }
+    std::string topic(trim_ows(raw_topic));
+    if (topic.empty()) {
+        topic = pick_random_topic();
+    }
+
+    std::vector<std::string> rejected;
+    if (const auto* field = find_field(json, "avoid")) {
+        // Not required_array(), because an empty list is allowed here.
+        constexpr std::size_t kMaxRejectedWords = 50;
+        const auto* items = field->as_array();
+        if (!items || items->size() > kMaxRejectedWords) {
+            throw ApiError(400, "avoid must be an array of at most " +
+                                    std::to_string(kMaxRejectedWords) + " strings");
+        }
+        for (const auto& item : *items) {
+            auto word = item.as_string();
+            if (!word || word->empty()) {
+                throw ApiError(400, "avoid must contain only non-empty strings");
+            }
+            check_max_bytes(*word, "avoided word", kMaxGeneratedWordBytes);
+            rejected.push_back(std::move(*word));
+        }
+    }
+
+    // The database is locked only inside each call, never while the model is working.
+    const auto stored = db.list_cards(false, now_utc_sec(), 5000);
+    const auto avoid = build_avoid_list(rejected, stored);
+    // A higher temperature than usual, so that repeated requests give different words.
+    const LlmOptions options{.max_tokens = kGenerationMaxTokens, .temperature = 0.8};
+    const auto prompt = build_generation_prompt(
+        level, topic, avoid, context_window, static_cast<std::size_t>(options.max_tokens));
+
+    const auto response = ask_llm(llm, gate, prompt, options);
+    const auto cards = parse_generated_cards(response.content);
+    if (cards.empty()) {
+        throw ApiError(502, response.finish_reason == "length"
+                                ? "the list of words was cut off, try again"
+                                : "the language model returned no usable words");
+    }
+
+    std::vector<std::string> fronts;
+    for (const auto& card : cards) {
+        fronts.push_back(card.front);
+    }
+    auto skipped = db.find_known_fronts(fronts);
+    const auto selected = select_new_cards(cards, skipped, static_cast<std::size_t>(count));
+    const auto result = db.add_cards(selected, now_utc_sec());
+
+    // Another request may have saved some of these words in the meantime.
+    JsonValue::Array created;
+    for (const auto& card :
+         select_new_cards(selected, result.skipped_fronts, selected.size())) {
+        created.push_back(JsonValue::Object{
+            {"front", card.front},
+            {"back", card.back},
+            {"example", card.example},
+        });
+    }
+    skipped.insert(skipped.end(), result.skipped_fronts.begin(), result.skipped_fronts.end());
+    return json_response(200, JsonValue::Object{
+        {"created", std::move(created)},
+        {"skipped", to_json_strings(skipped)},
     });
 }
 
@@ -1047,6 +1304,27 @@ HttpResponse TlsServer::handle_request(const HttpRequest& req) {
         }
         if (is_post && req.path == "/api/cards/review") {
             return post_card_review(req, db_);
+        }
+        if (is_post && req.path == "/api/cards/delete") {
+            return post_card_delete(req, db_);
+        }
+        if (is_post && req.path == "/api/cards/lookup") {
+            return post_cards_lookup(req, db_);
+        }
+        if (is_post && req.path == "/api/cards/bulk") {
+            return post_cards_bulk(req, db_);
+        }
+        if (is_get && req.path == "/api/words") {
+            return get_words(req, db_);
+        }
+        if (is_post && req.path == "/api/words/check") {
+            return post_words_check(req, english_words_);
+        }
+        if (is_post && req.path == "/api/vocab/translate") {
+            return post_vocab_translate(req, llm_, llm_gate_, config_.context_window);
+        }
+        if (is_post && req.path == "/api/vocab/generate") {
+            return post_vocab_generate(req, db_, llm_, llm_gate_, config_.context_window);
         }
         if (is_post && req.path == "/api/tutor/chat") {
             return post_tutor_chat(req, llm_, llm_gate_, config_.context_window);

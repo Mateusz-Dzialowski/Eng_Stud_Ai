@@ -62,10 +62,17 @@ function createMockApi() {
     listCards: vi.fn<ApiClient["listCards"]>(async () => [card]),
     createCard: vi.fn<ApiClient["createCard"]>(async () => card),
     reviewCard: vi.fn<ApiClient["reviewCard"]>(async () => card),
+    deleteCard: vi.fn<ApiClient["deleteCard"]>(async () => undefined),
     sendTutorMessage: vi.fn<ApiClient["sendTutorMessage"]>(async () => reply),
     generateGrammarQuiz: vi.fn<ApiClient["generateGrammarQuiz"]>(async () => question),
     listReadings: vi.fn<ApiClient["listReadings"]>(async () => [passage]),
     createReading: vi.fn<ApiClient["createReading"]>(async () => passage),
+    listWords: vi.fn<ApiClient["listWords"]>(async () => ({ total: 0, cards: [] })),
+    checkEnglishWords: vi.fn<ApiClient["checkEnglishWords"]>(async (words) => words),
+    findKnownFronts: vi.fn<ApiClient["findKnownFronts"]>(async () => []),
+    createCards: vi.fn<ApiClient["createCards"]>(async () => ({ created: 0, skipped: [] })),
+    translateWords: vi.fn<ApiClient["translateWords"]>(async () => ({ translations: [] })),
+    generateVocab: vi.fn<ApiClient["generateVocab"]>(async () => ({ created: [], skipped: [] })),
   };
 }
 
