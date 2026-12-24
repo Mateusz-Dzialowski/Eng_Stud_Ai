@@ -88,6 +88,11 @@ public:
     // Throws std::runtime_error if SQLite fails.
     std::vector<std::string> find_known_fronts(std::span<const std::string> fronts);
 
+    // Deletes the card with id together with its review history, in one transaction.
+    // Returns false if no such card exists. Throws std::runtime_error if SQLite fails; then
+    // nothing is deleted.
+    bool delete_card(std::int64_t id);
+
     // Returns the card with id, or std::nullopt if no such card exists.
     std::optional<Card> get_card(std::int64_t id);
 

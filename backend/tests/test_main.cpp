@@ -25,6 +25,10 @@ int main(int argc, char* argv[]) {
     // total_failures += run_test_vocab_generator();
     (void)&run_test_vocab_generator;
 
+    // Deleting cards (disabled until the implementation):
+    // total_failures += run_test_card_delete();
+    (void)&run_test_card_delete;
+
     // Reports failed checks by throwing instead of returning a count.
     try {
         test_api_content_type();

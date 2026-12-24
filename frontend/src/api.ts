@@ -143,6 +143,9 @@ export function createApiClient(
       }
       return request<Card>("/api/cards/review",jsonPost({ cardId, quality }));
     },
+    async deleteCard(): Promise<void> {
+      throw new Error("Not implemented: deleteCard");
+    },
     async sendTutorMessage(
       message: string,
       history: ChatHistoryItem[] = []

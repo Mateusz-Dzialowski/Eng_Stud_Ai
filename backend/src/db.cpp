@@ -406,6 +406,10 @@ std::vector<std::string> Database::find_known_fronts(std::span<const std::string
     return known;
 }
 
+bool Database::delete_card(std::int64_t /*id*/) {
+    throw std::logic_error("Database::delete_card: not implemented");
+}
+
 std::optional<Card> Database::get_card(std::int64_t id) {
     std::lock_guard<std::mutex> lock(mutex_);
     return select_card_unlocked(db_.get(), id);

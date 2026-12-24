@@ -18,6 +18,7 @@ function createMockApi() {
     listCards: vi.fn<ApiClient["listCards"]>(async () => []),
     createCard: vi.fn<ApiClient["createCard"]>(),
     reviewCard: vi.fn<ApiClient["reviewCard"]>(),
+    deleteCard: vi.fn<ApiClient["deleteCard"]>(async () => undefined),
     sendTutorMessage: vi.fn<ApiClient["sendTutorMessage"]>(),
     generateGrammarQuiz: vi.fn<ApiClient["generateGrammarQuiz"]>(),
     listReadings: vi.fn<ApiClient["listReadings"]>(async () => []),

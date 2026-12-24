@@ -139,6 +139,8 @@ export interface ApiClient {
   listCards(options?: { dueOnly?: boolean; limit?: number }): Promise<Card[]>;
   createCard(input: NewCardInput): Promise<Card>;
   reviewCard(input: ReviewCardInput): Promise<Card>;
+  /** POST /api/cards/delete with { cardId }. Rejects with status 404 when it does not exist. */
+  deleteCard(cardId: number): Promise<void>;
   sendTutorMessage(message: string, history?: ChatHistoryItem[]): Promise<TutorReply>;
   generateGrammarQuiz(): Promise<GrammarQuestion>;
   listReadings(limit?: number): Promise<ReadingPassage[]>;

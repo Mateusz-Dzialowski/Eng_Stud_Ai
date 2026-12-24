@@ -63,6 +63,7 @@ add_executable(engstud_tests
     backend/tests/test_vocab_generator.cpp
     backend/tests/test_db.cpp
     backend/tests/test_cards_bulk.cpp
+    backend/tests/test_card_delete.cpp
     backend/tests/test_gemma_client.cpp
     backend/tests/test_static_path.cpp
     backend/tests/test_vocab_api.cpp
