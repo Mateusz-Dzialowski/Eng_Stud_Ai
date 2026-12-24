@@ -463,6 +463,44 @@ std::vector<Card> Database::list_cards(bool only_due, std::int64_t now_utc_sec, 
     return cards;
 }
 
+CardPage Database::list_cards_page(int offset, int limit) {
+    if (offset < 0) {
+        throw std::invalid_argument("offset must not be negative");
+    }
+    if (limit <= 0) {
+        throw std::invalid_argument("limit must be positive");
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    CardPage page;
+
+    constexpr std::string_view kCountSql = "SELECT COUNT(*) FROM cards;";
+    SqliteStmtPtr count = prepare_stmt(db_.get(), kCountSql);
+    if (sqlite3_step(count.get()) != SQLITE_ROW) {
+        throw std::runtime_error(std::string("count cards failed: ") + sqlite3_errmsg(db_.get()));
+    }
+    page.total = sqlite3_column_int64(count.get(), 0);
+
+    constexpr std::string_view kPageSql =
+        "SELECT id, front, back, example, source, repetitions, interval_days, "
+        "ease_factor, next_review_utc_sec "
+        "FROM cards "
+        "ORDER BY front COLLATE NOCASE, id LIMIT ? OFFSET ?;";
+    SqliteStmtPtr stmt = prepare_stmt(db_.get(), kPageSql);
+    bind_int(db_.get(), stmt.get(), 1, limit);
+    bind_int(db_.get(), stmt.get(), 2, offset);
+
+    int rc = SQLITE_OK;
+    while ((rc = sqlite3_step(stmt.get())) == SQLITE_ROW) {
+        page.cards.push_back(read_card(stmt.get()));
+    }
+    if (rc != SQLITE_DONE) {
+        throw std::runtime_error(std::string("list cards page failed: ") +
+                                 sqlite3_errmsg(db_.get()));
+    }
+    return page;
+}
+
 std::optional<Card> Database::review_card(
     std::int64_t card_id,
     int quality,

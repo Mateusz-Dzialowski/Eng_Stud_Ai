@@ -15,6 +15,7 @@ import type {
   TranslationItem,
   TranslationResult,
   TutorReply,
+  WordsPage,
 } from "./types";
 
 /**
@@ -132,6 +133,14 @@ export function createApiClient(
       }
       const query = params.toString();
       return request<Card[]>(query ? `/api/cards?${query}` : "/api/cards");
+    },
+    async listWords({ offset, limit }: { offset: number; limit: number }): Promise<WordsPage> {
+      return request<WordsPage>(`/api/words?offset=${offset}&limit=${limit}`);
+    },
+    async checkEnglishWords(words: string[]): Promise<string[]> {
+      requireCount(words.length, 500, "Words");
+      const response = await request<{ english: string[] }>("/api/words/check", jsonPost({ words }));
+      return response.english;
     },
     async createCard(input: NewCardInput): Promise<Card> {
       requireText(input.front, "Card front");

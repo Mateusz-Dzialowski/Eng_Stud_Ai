@@ -36,6 +36,7 @@ using Clock = std::chrono::steady_clock;
 constexpr std::size_t kMaxQueuedConnections = 32;
 constexpr std::uintmax_t kMaxStaticFileBytes = 16 * 1024 * 1024;
 constexpr std::size_t kMaxLookupFronts = 500;
+constexpr std::size_t kMaxCheckedWords = 500;
 constexpr std::size_t kMaxBulkCards = 100;
 constexpr std::size_t kMaxFrontBytes = 120;
 constexpr std::size_t kMaxBackBytes = 240;
@@ -380,6 +381,19 @@ int parse_limit(std::string_view query, int default_limit, int max_limit) {
     return std::clamp(*value, 1, max_limit);
 }
 
+// Reads "offset" from query, 0 when it is missing. A non-numeric or negative value is a 400 error.
+int parse_offset(std::string_view query) {
+    const auto raw = query_param(query, "offset");
+    if (!raw) {
+        return 0;
+    }
+    const auto value = parse_number<int>(*raw);
+    if (!value || *value < 0) {
+        throw ApiError(400, "offset must be a non-negative integer");
+    }
+    return *value;
+}
+
 // Returns true if the media type is application/json, ignoring case and parameters.
 // Browsers send this type across origins only after a CORS preflight, which this server never
 // approves, so requiring it stops other websites from posting to the API.
@@ -469,6 +483,42 @@ HttpResponse get_cards(const HttpRequest& req, Database& db) {
     const bool only_due = query_param(req.query, "due") == "1";
     const int limit = parse_limit(req.query, 50, 200);
     return json_response(200, to_json_array(db.list_cards(only_due, now_utc_sec(), limit)));
+}
+
+// GET /api/words?offset=0&limit=25 -> 200 {"total":120,"cards":[...]}, one page of all cards in
+// the order of Database::list_cards_page(); each card looks like in GET /api/cards.
+// limit is 25 by default and clamped to 1..100 like in parse_limit(); offset is 0 by default.
+// An offset past the end gives an empty list. A non-numeric limit or offset, or a negative
+// offset, is a 400 error.
+HttpResponse get_words(const HttpRequest& req, Database& db) {
+    const int offset = parse_offset(req.query);
+    const int limit = parse_limit(req.query, 25, 100);
+    const auto page = db.list_cards_page(offset, limit);
+    return json_response(200, JsonValue::Object{
+        {"total", page.total},
+        {"cards", to_json_array(page.cards)},
+    });
+}
+
+// POST /api/words/check {"words":[...]} -> 200 {"english":[...]}: the words that
+// EnglishWords::contains() accepts, with the spelling, order and repetitions of the request.
+// words must hold 1 to 500 non-empty strings of at most 120 bytes each, otherwise 400.
+HttpResponse post_words_check(const HttpRequest& req, EnglishWords& english_words) {
+    const auto json = parse_object_body(req);
+    std::vector<std::string> words;
+    for (const auto& item : required_array(json, "words", kMaxCheckedWords)) {
+        auto word = item.as_string();
+        if (!word || word->empty()) {
+            throw ApiError(400, "words must contain only non-empty strings");
+        }
+        check_max_bytes(*word, "word", kMaxFrontBytes);
+        words.push_back(std::move(*word));
+    }
+
+    std::erase_if(words, [&english_words](const std::string& word) {
+        return !english_words.contains(word);
+    });
+    return json_response(200, JsonValue::Object{{"english", to_json_strings(words)}});
 }
 
 HttpResponse post_card(const HttpRequest& req, Database& db) {
@@ -1263,6 +1313,12 @@ HttpResponse TlsServer::handle_request(const HttpRequest& req) {
         }
         if (is_post && req.path == "/api/cards/bulk") {
             return post_cards_bulk(req, db_);
+        }
+        if (is_get && req.path == "/api/words") {
+            return get_words(req, db_);
+        }
+        if (is_post && req.path == "/api/words/check") {
+            return post_words_check(req, english_words_);
         }
         if (is_post && req.path == "/api/vocab/translate") {
             return post_vocab_translate(req, llm_, llm_gate_, config_.context_window);

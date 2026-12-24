@@ -55,6 +55,8 @@ function createMockApi(): ApiClient {
     generateGrammarQuiz: vi.fn(),
     listReadings: vi.fn(async () => []),
     createReading: vi.fn(),
+    listWords: vi.fn(async () => ({ total: 0, cards: [] })),
+    checkEnglishWords: vi.fn(async (words: string[]) => words),
     findKnownFronts: vi.fn(async () => []),
     createCards: vi.fn(async ({ cards }) => ({ created: cards.length, skipped: [] })),
     translateWords: vi.fn(),
@@ -66,8 +68,8 @@ const click = (name: string) => fireEvent.click(screen.getByRole("button", { nam
 const button = (name: string) => screen.getByRole("button", { name });
 const tabNames = () => screen.getAllByRole("tab").map((tab) => tab.textContent);
 
-const ENGLISH_TABS = ["Tutor", "Cards", "Grammar", "Reading", "Import"];
-const POLISH_TABS = ["Rozmowa", "Fiszki", "Gramatyka", "Czytanie", "Import"];
+const ENGLISH_TABS = ["Tutor", "Cards", "Words", "Grammar", "Reading", "Import"];
+const POLISH_TABS = ["Rozmowa", "Fiszki", "Słówka", "Gramatyka", "Czytanie", "Import"];
 
 function renderPolish(element: ReactElement) {
   return render(<LanguageContext.Provider value="pl">{element}</LanguageContext.Provider>);

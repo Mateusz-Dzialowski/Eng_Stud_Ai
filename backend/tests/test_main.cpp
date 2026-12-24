@@ -27,6 +27,9 @@ int main(int argc, char* argv[]) {
     // Deleting cards:
     total_failures += run_test_card_delete();
 
+    // Word list pages and the English word check:
+    total_failures += run_test_words();
+
     // Reports failed checks by throwing instead of returning a count.
     try {
         test_api_content_type();

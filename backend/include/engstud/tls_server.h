@@ -2,6 +2,7 @@
 
 #include "engstud/config.h"
 #include "engstud/db.h"
+#include "engstud/english_words.h"
 #include "engstud/handles.h"
 #include "engstud/llm_client.h"
 
@@ -147,6 +148,8 @@ private:
     // or the connection queue are destroyed (reverse member destruction order).
     SslCtxPtr ssl_ctx_;
     std::counting_semaphore<1> llm_gate_{1};
+    // Loads the dictionary at the first word check. Uses config_, which is declared above.
+    EnglishWords english_words_{config_.dictionary_path};
     std::mutex queue_mutex_;
     std::condition_variable_any queue_cv_;
     std::deque<Fd> conn_queue_;
