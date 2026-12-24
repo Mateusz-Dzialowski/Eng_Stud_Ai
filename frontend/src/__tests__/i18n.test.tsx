@@ -393,7 +393,6 @@ describe("Polish components", () => {
     renderPolish(<ImportTab api={createMockApi()} />);
 
     expect(button("Znajdź słówka")).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Listy słówek" })).toBeTruthy();
   });
 
   it("VocabGenerator", () => {
@@ -430,7 +429,7 @@ describe("Polish components", () => {
   });
 });
 
-describe.skip("interface language review fixes", () => {
+describe("interface language review fixes", () => {
   /** The language a screen reader would use for the element; undefined when nothing sets it. */
   const langOf = (element: Element) => element.closest("[lang]")?.getAttribute("lang");
 

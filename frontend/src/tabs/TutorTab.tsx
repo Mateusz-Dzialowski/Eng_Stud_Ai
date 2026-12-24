@@ -190,19 +190,24 @@ export function TutorTab({ api, speechWindow, sessionState }: TutorTabProps) {
         {turns.map((turn, index) => (
           // Turns are only ever appended, so the index is a stable key.
           <div className="stack" key={index}>
-            <div className="message message-user">{turn.userSentence}</div>
+            <div className="message message-user" lang="en">
+              {turn.userSentence}
+            </div>
             <div className="message message-assistant">
-              <div>{turn.reply.reply_en}</div>
+              <div lang="en">{turn.reply.reply_en}</div>
               {!turn.reply.parsed_structured && (
                 <div className="muted">{t.tutor.noCorrection}</div>
               )}
               {turn.reply.correction_pl.trim() && (
-                <div className="correction-box">{turn.reply.correction_pl}</div>
+                <div className="correction-box" lang="pl">
+                  {turn.reply.correction_pl}
+                </div>
               )}
               {turn.reply.corrected_sentence.trim() && (
                 <div className="correction-box stack">
                   <div>
-                    <strong>{t.tutor.corrected}</strong> {turn.reply.corrected_sentence}
+                    <strong>{t.tutor.corrected}</strong>{" "}
+                    <span lang="en">{turn.reply.corrected_sentence}</span>
                   </div>
                   <div className="row">
                     {turn.saveState === "saved" ? (
@@ -227,7 +232,9 @@ export function TutorTab({ api, speechWindow, sessionState }: TutorTabProps) {
         ))}
         {pending !== null && (
           <>
-            <div className="message message-user">{pending}</div>
+            <div className="message message-user" lang="en">
+              {pending}
+            </div>
             <div className="muted">{t.tutor.waiting}</div>
           </>
         )}
@@ -243,6 +250,7 @@ export function TutorTab({ api, speechWindow, sessionState }: TutorTabProps) {
         <input
           type="text"
           className="input"
+          lang="en"
           aria-label={t.tutor.messageLabel}
           placeholder={t.tutor.messagePlaceholder}
           autoComplete="off"

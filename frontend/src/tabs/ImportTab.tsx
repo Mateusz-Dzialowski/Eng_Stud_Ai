@@ -493,6 +493,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
         <div className="stack">
           <textarea
             className="textarea"
+            lang="en"
             aria-label={t.import.englishTextLabel}
             placeholder={t.import.englishTextPlaceholder}
             value={text}
@@ -568,12 +569,15 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
                       updateItem(item.front, { selected: event.target.checked })
                     }
                   />
-                  <span className="import-word">{item.front}</span>
+                  <span className="import-word" lang="en">
+                    {item.front}
+                  </span>
                   {item.likelyName && <span className="muted">{t.import.likelyName}</span>}
                 </div>
                 <input
                   type="text"
                   className="input"
+                  lang="pl"
                   aria-label={t.import.meaningOf(item.front)}
                   placeholder={t.import.meaning}
                   value={item.back}
@@ -583,6 +587,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
                 <input
                   type="text"
                   className="input import-example"
+                  lang="en"
                   aria-label={t.import.exampleFor(item.front)}
                   placeholder={t.common.exampleOptional}
                   value={item.example}

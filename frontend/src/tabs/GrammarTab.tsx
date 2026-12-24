@@ -89,12 +89,13 @@ export function GrammarTab({ api, sessionState }: GrammarTabProps) {
 
       {question !== null && (
         <div className="card-box stack">
-          <strong>{question.prompt}</strong>
+          <strong lang="en">{question.prompt}</strong>
           <div className="quiz-options">
             {question.options.map((option, index) => (
               <button
                 key={index}
                 type="button"
+                lang="en"
                 className={optionClass(index)}
                 disabled={selected !== null}
                 onClick={() => answer(index)}
@@ -110,7 +111,7 @@ export function GrammarTab({ api, sessionState }: GrammarTabProps) {
                   ? t.grammar.correct
                   : t.grammar.incorrect(question.options[question.correct_index] ?? "")}
               </strong>
-              <div>{question.explanation_pl}</div>
+              <div lang="pl">{question.explanation_pl}</div>
             </div>
           )}
         </div>
