@@ -453,6 +453,26 @@ void check_serialized(
     ctx.check(out.substr(blank + 4) == resp.body, label + ": exact body bytes");
 }
 
+// Every answer (API, static file, error) goes through serialize_http_response.
+void test_security_headers(TestContext& ctx) {
+    ctx.run_case("security headers in every response", [&] {
+        engstud::HttpResponse ok;
+        ok.body = "{}";
+        engstud::HttpResponse missing;
+        missing.status_code = 404;
+        missing.reason = "Not Found";
+        for (const engstud::HttpResponse& resp : {ok, missing}) {
+            const std::string out = engstud::serialize_http_response(resp);
+            const std::string head = out.substr(0, out.find("\r\n\r\n") + 2);
+            const std::string label = "status " + std::to_string(resp.status_code);
+            ctx.check(head.find("\r\nX-Content-Type-Options: nosniff\r\n") != std::string::npos,
+                      label + ": X-Content-Type-Options: nosniff");
+            ctx.check(head.find("\r\nX-Frame-Options: DENY\r\n") != std::string::npos,
+                      label + ": X-Frame-Options: DENY");
+        }
+    });
+}
+
 void test_serialize(TestContext& ctx) {
     ctx.run_case("serialize default 200 response", [&] {
         engstud::HttpResponse resp;
@@ -612,6 +632,7 @@ int run_test_static_path() {
     test_parse_valid(ctx);
     test_parse_rejected(ctx);
     test_serialize(ctx);
+    test_security_headers(ctx);
     test_semaphore_guard_and_handle_request(ctx);
 
     return ctx.failed;

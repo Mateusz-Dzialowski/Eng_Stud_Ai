@@ -96,6 +96,8 @@ HttpParseResult parse_http_request(
 );
 
 // Serializes an HttpResponse as an HTTP/1.1 message with Connection: close and Content-Length.
+// Every response also carries X-Content-Type-Options: nosniff (the browser must not guess the
+// file type) and X-Frame-Options: DENY (no other page may show the app inside a frame).
 std::string serialize_http_response(const HttpResponse& resp);
 
 // Safely maps a request URL path to an existing regular file under static_root.
