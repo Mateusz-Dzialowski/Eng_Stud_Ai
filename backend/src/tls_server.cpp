@@ -1214,6 +1214,8 @@ std::string serialize_http_response(const HttpResponse& resp) {
     std::string out = "HTTP/1.1 " + std::to_string(resp.status_code) + " " + resp.reason +
                       "\r\nContent-Type: " + resp.content_type +
                       "\r\nContent-Length: " + std::to_string(resp.body.size()) +
+                      "\r\nX-Content-Type-Options: nosniff"
+                      "\r\nX-Frame-Options: DENY"
                       "\r\nConnection: close\r\n\r\n";
     out += resp.body;
     return out;

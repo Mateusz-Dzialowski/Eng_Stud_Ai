@@ -454,7 +454,7 @@ void check_serialized(
 }
 
 // Every answer (API, static file, error) goes through serialize_http_response.
-[[maybe_unused]] void test_security_headers(TestContext& ctx) {
+void test_security_headers(TestContext& ctx) {
     ctx.run_case("security headers in every response", [&] {
         engstud::HttpResponse ok;
         ok.body = "{}";
@@ -632,6 +632,7 @@ int run_test_static_path() {
     test_parse_valid(ctx);
     test_parse_rejected(ctx);
     test_serialize(ctx);
+    test_security_headers(ctx);
     test_semaphore_guard_and_handle_request(ctx);
 
     return ctx.failed;
