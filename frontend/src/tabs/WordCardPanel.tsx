@@ -122,11 +122,12 @@ export function WordCardPanel({
       ) : (
         <form className="stack" onSubmit={(event) => void save(event)}>
           <label htmlFor="word-front">{t.common.front}</label>
-          <input id="word-front" className="input" value={word} readOnly />
+          <input id="word-front" className="input" lang="en" value={word} readOnly />
           <label htmlFor="word-back">{t.wordPanel.backMeaning}</label>
           <input
             id="word-back"
             className="input"
+            lang="pl"
             required
             value={back}
             onChange={(event) => setTypedBack(event.target.value)}
@@ -135,6 +136,7 @@ export function WordCardPanel({
           <input
             id="word-example"
             className="input"
+            lang="en"
             value={exampleText}
             onChange={(event) => setExampleText(event.target.value)}
           />

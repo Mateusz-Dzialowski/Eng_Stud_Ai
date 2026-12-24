@@ -169,8 +169,10 @@ export function VocabGenerator({ api, onSaved }: VocabGeneratorProps) {
         <ul>
           {cards.map((card) => (
             <li key={card.front}>
-              <strong>{card.front}</strong> - <span>{card.back}</span>
-              <div className="muted">{card.example}</div>
+              <strong lang="en">{card.front}</strong> - <span lang="pl">{card.back}</span>
+              <div className="muted" lang="en">
+                {card.example}
+              </div>
             </li>
           ))}
         </ul>

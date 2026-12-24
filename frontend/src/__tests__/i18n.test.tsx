@@ -393,7 +393,6 @@ describe("Polish components", () => {
     renderPolish(<ImportTab api={createMockApi()} />);
 
     expect(button("Znajdź słówka")).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Listy słówek" })).toBeTruthy();
   });
 
   it("VocabGenerator", () => {
@@ -427,5 +426,151 @@ describe("Polish components", () => {
     expect(screen.getByText("Usunąć tę fiszkę?")).toBeTruthy();
     expect(button("Tak, usuń")).toBeTruthy();
     expect(button("Anuluj")).toBeTruthy();
+  });
+});
+
+describe("interface language review fixes", () => {
+  /** The language a screen reader would use for the element; undefined when nothing sets it. */
+  const langOf = (element: Element) => element.closest("[lang]")?.getAttribute("lang");
+
+  it("marks the English content of a passage and a flashcard, not the Polish interface", async () => {
+    const api = createMockApi();
+    vi.mocked(api.listReadings).mockResolvedValue([
+      { id: 1, title: "My cat", level: "A1", body: "The cat sleeps." },
+    ] as Awaited<ReturnType<ApiClient["listReadings"]>>);
+    const reading = renderPolish(<ReadingTab api={api} />);
+
+    expect(langOf(await screen.findByRole("button", { name: "sleeps" }))).toBe("en");
+    expect(langOf(screen.getByRole("heading", { name: "My cat" }))).toBe("en");
+    expect(langOf(screen.getByText(pl.reading.clickWordHint))).not.toBe("en");
+    expect(langOf(button("Dodaj czytankę"))).not.toBe("en");
+    reading.unmount();
+
+    vi.mocked(api.listCards).mockResolvedValue([
+      { id: 1, front: "river", back: "rzeka", example: "The river is wide." },
+    ] as Awaited<ReturnType<ApiClient["listCards"]>>);
+    renderPolish(<CardsTab api={api} />);
+
+    expect(langOf(await screen.findByText("river"))).toBe("en");
+    expect(langOf(button("Pokaż odpowiedź"))).not.toBe("en");
+  });
+
+  it("names the import sources in the nominative", () => {
+    renderPolish(<ImportTab api={createMockApi()} />);
+
+    expect(screen.getByRole("group", { name: "Źródło" })).toBeTruthy();
+    for (const name of ["Plik", "Tekst", "Lista słówek"]) {
+      expect(screen.getByRole("radio", { name })).toBeTruthy();
+    }
+  });
+
+  it("marks the languages of a tutor turn", async () => {
+    const api = createMockApi();
+    vi.mocked(api.sendTutorMessage).mockResolvedValue({
+      reply_en: "Nice to hear that.",
+      correction_pl: "Użyj czasu przeszłego.",
+      corrected_sentence: "I went home.",
+      parsed_structured: true,
+    });
+    renderPolish(<TutorTab api={api} />);
+    const field = screen.getByRole("textbox", { name: "Twoja wiadomość" });
+    fireEvent.change(field, { target: { value: "I goed home." } });
+    click("Wyślij");
+
+    expect(langOf(await screen.findByText("Nice to hear that."))).toBe("en");
+    expect(langOf(screen.getByText("I goed home."))).toBe("en");
+    expect(langOf(screen.getByText("I went home."))).toBe("en");
+    expect(langOf(screen.getByText("Użyj czasu przeszłego."))).toBe("pl");
+    expect(langOf(screen.getByText("Poprawnie:"))).not.toBe("en");
+    expect(langOf(field)).toBe("en");
+  });
+
+  it.each([
+    ["not-allowed", "Brak zgody na użycie mikrofonu"],
+    ["service-not-allowed", "Brak zgody na użycie mikrofonu"],
+    ["no-speech", "Nic nie słychać, spróbuj ponownie"],
+    ["audio-capture", "Nie znaleziono mikrofonu"],
+    ["network", "Rozpoznawanie mowy nie ma połączenia z siecią"],
+  ])("explains the dictation error %s in Polish", (code, polish) => {
+    for (const message of [
+      `Speech recognition failed: ${code}`,
+      `Speech recognition failed: ${code} (Some browser text: details.)`,
+    ]) {
+      expect(describeError(new Error(message), pl)).toBe(polish);
+      expect(describeError(new Error(message), en)).toBe(message);
+    }
+  });
+
+  it.each(["bad-grammar", "constructor", "toString"])(
+    "keeps the unknown dictation error %s visible",
+    (code) => {
+      const message = `Speech recognition failed: ${code}`;
+
+      expect(describeError(new Error(message), pl)).toBe(`Błąd rozpoznawania mowy: ${code}`);
+      expect(describeError(new Error(message), en)).toBe(message);
+    }
+  );
+
+  it("does not load anything again when the language changes", async () => {
+    const api = createMockApi();
+    render(<App api={api} />);
+    await screen.findByText("Server online, Gemma 4 ready");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Cards" }));
+    await screen.findByText("No cards to review.");
+    click("PL");
+    expect(screen.getByText("Brak fiszek do powtórki.")).toBeTruthy();
+    expect(api.listCards).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Czytanie" }));
+    await waitFor(() => expect(api.listReadings).toHaveBeenCalled());
+    click("EN");
+
+    expect(api.listReadings).toHaveBeenCalledTimes(1);
+    expect(api.listCards).toHaveBeenCalledTimes(1);
+    expect(api.getHealth).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps unsent text when the language changes", () => {
+    render(<App api={createMockApi()} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Your message" }), {
+      target: { value: "I like" },
+    });
+    click("PL");
+    const message = screen.getByRole("textbox", { name: "Twoja wiadomość" });
+    expect((message as HTMLInputElement).value).toBe("I like");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Fiszki" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Temat (opcjonalnie)" }), {
+      target: { value: "travel" },
+    });
+    click("EN");
+
+    const topic = screen.getByRole("textbox", { name: "Topic (optional)" });
+    expect((topic as HTMLInputElement).value).toBe("travel");
+  });
+
+  it("translates a visible summary of the generator with its numbers", async () => {
+    const api = createMockApi();
+    const created = ["one", "two", "three"].map((front) => ({
+      front,
+      back: `${front}-pl`,
+      example: `Example ${front}.`,
+    }));
+    vi.mocked(api.generateVocab)
+      .mockResolvedValueOnce({ created, skipped: [] })
+      .mockResolvedValue({ created: [], skipped: [] });
+    render(<App api={api} initialTab="cards" />);
+    click("Generate and save");
+    expect(await screen.findByText(en.vocabGenerator.exhausted(3, 10))).toBeTruthy();
+
+    click("PL");
+
+    expect(
+      screen.getByText(
+        "Zapisano 3 z 10 słówek. Model nie znalazł więcej nowych słówek. " +
+          "Spróbuj innego tematu lub poziomu."
+      )
+    ).toBeTruthy();
   });
 });

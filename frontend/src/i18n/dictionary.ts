@@ -176,6 +176,15 @@ export const en = {
 
 export type Dictionary = typeof en;
 
+/** Error codes of the Web Speech API. A Map, so that "constructor" finds nothing. */
+const polishSpeechErrors = new Map([
+  ["not-allowed", "Brak zgody na użycie mikrofonu"],
+  ["service-not-allowed", "Brak zgody na użycie mikrofonu"],
+  ["no-speech", "Nic nie słychać, spróbuj ponownie"],
+  ["audio-capture", "Nie znaleziono mikrofonu"],
+  ["network", "Rozpoznawanie mowy nie ma połączenia z siecią"],
+]);
+
 export const pl: Dictionary = {
   common: {
     front: "Przód",
@@ -212,7 +221,7 @@ export const pl: Dictionary = {
     messagePlaceholder: "Wpisz zdanie po angielsku",
     send: "Wyślij",
     dictate: "Dyktuj",
-    stopDictation: "Zakończ",
+    stopDictation: "Zakończ dyktowanie",
   },
   cards: {
     dueNow: "Do powtórki",
@@ -247,7 +256,7 @@ export const pl: Dictionary = {
   wordPanel: {
     addPreviousWord: "+ poprzednie słówko",
     addNextWord: "+ następne słówko",
-    reset: "Od nowa",
+    reset: "Tylko to słówko",
     lookingUp: "Szukam znaczenia...",
     tryAgain: "Ponów",
     alreadyKnown: "Masz już tę fiszkę.",
@@ -257,9 +266,8 @@ export const pl: Dictionary = {
     saveCard: "Zapisz fiszkę",
   },
   import: {
-    importFrom: "Importuj z",
-    // Read after importFrom, hence the genitive.
-    modes: { file: "Pliku", text: "Tekstu", list: "Listy słówek" },
+    importFrom: "Źródło",
+    modes: { file: "Plik", text: "Tekst", list: "Lista słówek" },
     chooseFile: "Wybierz plik",
     pageCount: (name, count) =>
       `${name}: ${count} ${polishPlural(count, "strona", "strony", "stron")}`,
@@ -351,9 +359,12 @@ export const pl: Dictionary = {
     pdfTooLarge: () => "Plik PDF ma więcej niż 50 MB",
     speechUnsupported: () => "Ta przeglądarka nie rozpoznaje mowy",
     speechNotStarted: () => "Nie udało się włączyć dyktowania",
-    // Keeps the browser's error code, which follows the first colon.
-    speechFailed: (original) =>
-      `Błąd rozpoznawania mowy${original.slice(original.indexOf(":"))}`,
+    // speech.ts sends "...: <code>", optionally followed by " (<browser description>)".
+    speechFailed: (original) => {
+      const details = original.slice(original.indexOf(":") + 2);
+      const known = polishSpeechErrors.get(details.split(" ")[0] ?? "");
+      return known ?? `Błąd rozpoznawania mowy: ${details}`;
+    },
     unknown: "Coś poszło nie tak",
   },
 };

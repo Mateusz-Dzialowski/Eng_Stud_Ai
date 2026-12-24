@@ -226,6 +226,7 @@ export function ReadingTab({ api, draftState }: ReadingTabProps) {
           <button
             key={item.id}
             type="button"
+            lang="en"
             className={item.id === selectedId ? "btn btn-primary" : "btn"}
             aria-pressed={item.id === selectedId}
             onClick={() => selectPassage(item.id)}
@@ -237,11 +238,11 @@ export function ReadingTab({ api, draftState }: ReadingTabProps) {
 
       {passage && (
         <article className="card-box stack">
-          <h3>{passage.title}</h3>
+          <h3 lang="en">{passage.title}</h3>
           <p className="muted">{t.reading.clickWordHint}</p>
           {chunks.map((tokens, chunkIndex) => (
             <div key={`${passage.id}-${chunkIndex}`} className="stack">
-              <p style={{ whiteSpace: "pre-wrap" }}>
+              <p lang="en" style={{ whiteSpace: "pre-wrap" }}>
                 {tokens.map((token, tokenIndex) => {
                   const selected =
                     selection?.chunkIndex === chunkIndex &&
@@ -275,6 +276,7 @@ export function ReadingTab({ api, draftState }: ReadingTabProps) {
         <input
           id="passage-title"
           className="input"
+          lang="en"
           required
           value={title}
           onChange={(event) => updateDraft("title", event.target.value)}
@@ -290,6 +292,7 @@ export function ReadingTab({ api, draftState }: ReadingTabProps) {
         <textarea
           id="passage-body"
           className="textarea"
+          lang="en"
           required
           value={body}
           onChange={(event) => updateDraft("body", event.target.value)}

@@ -142,11 +142,15 @@ export function CardsTab({ api }: CardsTabProps) {
         error === null && <p className="muted">{t.cards.noCards}</p>
       ) : (
         <div className="card-box stack">
-          <strong>{card.front}</strong>
+          <strong lang="en">{card.front}</strong>
           {revealedId === card.id ? (
             <>
               <div>{card.back}</div>
-              {card.example && <div className="muted">{card.example}</div>}
+              {card.example && (
+                <div className="muted" lang="en">
+                  {card.example}
+                </div>
+              )}
               <div className="quality-grid">
                 {t.cards.grades.map((label, quality) => (
                   // The array index is the SM-2 quality value sent to the server.
@@ -188,6 +192,7 @@ export function CardsTab({ api }: CardsTabProps) {
         <input
           id="card-front"
           className="input"
+          lang="en"
           required
           value={front}
           onChange={(event) => setFront(event.target.value)}
@@ -204,6 +209,7 @@ export function CardsTab({ api }: CardsTabProps) {
         <input
           id="card-example"
           className="input"
+          lang="en"
           value={example}
           onChange={(event) => setExample(event.target.value)}
         />
