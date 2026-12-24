@@ -2,6 +2,7 @@
 
 #include "engstud/json_util.h"
 #include "engstud/study_service.h"
+#include "engstud/vocab_generator.h"
 #include "engstud/vocab_service.h"
 
 #include <arpa/inet.h>
@@ -743,6 +744,92 @@ HttpResponse post_vocab_translate(
     return json_response(200, JsonValue::Object{{"translations", std::move(translations)}});
 }
 
+HttpResponse post_vocab_generate(
+    const HttpRequest& req,
+    Database& db,
+    ILlmClient& llm,
+    std::counting_semaphore<1>& gate,
+    std::size_t context_window
+) {
+    const auto json = parse_object_body(req);
+    const auto level = required_string(json, "level");
+    const auto count = required_int(json, "count");
+    if (count < 1 || count > static_cast<std::int64_t>(kGeneratedWordsPerCall)) {
+        throw ApiError(400, "count must be between 1 and " +
+                                std::to_string(kGeneratedWordsPerCall));
+    }
+
+    const auto raw_topic = optional_string(json, "topic");
+    check_max_bytes(raw_topic, "topic", kMaxTopicBytes);
+    // has_control_bytes() lets a tab through, as HTTP headers may contain it.
+    if (has_control_bytes(raw_topic) || raw_topic.find('\t') != std::string::npos) {
+        throw ApiError(400, "topic must not contain control characters");
+    }
+    std::string topic(trim_ows(raw_topic));
+    if (topic.empty()) {
+        topic = pick_random_topic();
+    }
+
+    std::vector<std::string> rejected;
+    if (const auto* field = find_field(json, "avoid")) {
+        // Not required_array(), because an empty list is allowed here.
+        constexpr std::size_t kMaxRejectedWords = 50;
+        const auto* items = field->as_array();
+        if (!items || items->size() > kMaxRejectedWords) {
+            throw ApiError(400, "avoid must be an array of at most " +
+                                    std::to_string(kMaxRejectedWords) + " strings");
+        }
+        for (const auto& item : *items) {
+            auto word = item.as_string();
+            if (!word || word->empty()) {
+                throw ApiError(400, "avoid must contain only non-empty strings");
+            }
+            check_max_bytes(*word, "avoided word", kMaxGeneratedWordBytes);
+            rejected.push_back(std::move(*word));
+        }
+    }
+
+    // The database is locked only inside each call, never while the model is working.
+    const auto stored = db.list_cards(false, now_utc_sec(), 5000);
+    const auto avoid = build_avoid_list(rejected, stored);
+    // A higher temperature than usual, so that repeated requests give different words.
+    const LlmOptions options{.max_tokens = kGenerationMaxTokens, .temperature = 0.8};
+    const auto prompt = build_generation_prompt(
+        level, topic, avoid, context_window, static_cast<std::size_t>(options.max_tokens));
+
+    const auto response = ask_llm(llm, gate, prompt, options);
+    const auto cards = parse_generated_cards(response.content);
+    if (cards.empty()) {
+        throw ApiError(502, response.finish_reason == "length"
+                                ? "the list of words was cut off, try again"
+                                : "the language model returned no usable words");
+    }
+
+    std::vector<std::string> fronts;
+    for (const auto& card : cards) {
+        fronts.push_back(card.front);
+    }
+    auto skipped = db.find_known_fronts(fronts);
+    const auto selected = select_new_cards(cards, skipped, static_cast<std::size_t>(count));
+    const auto result = db.add_cards(selected, now_utc_sec());
+
+    // Another request may have saved some of these words in the meantime.
+    JsonValue::Array created;
+    for (const auto& card :
+         select_new_cards(selected, result.skipped_fronts, selected.size())) {
+        created.push_back(JsonValue::Object{
+            {"front", card.front},
+            {"back", card.back},
+            {"example", card.example},
+        });
+    }
+    skipped.insert(skipped.end(), result.skipped_fronts.begin(), result.skipped_fronts.end());
+    return json_response(200, JsonValue::Object{
+        {"created", std::move(created)},
+        {"skipped", to_json_strings(skipped)},
+    });
+}
+
 HttpResponse get_static_file(const std::string& static_dir, const std::string& url_path) {
     const auto match = resolve_static_path(static_dir, url_path);
     if (!match) {
@@ -1168,6 +1255,9 @@ HttpResponse TlsServer::handle_request(const HttpRequest& req) {
         }
         if (is_post && req.path == "/api/vocab/translate") {
             return post_vocab_translate(req, llm_, llm_gate_, config_.context_window);
+        }
+        if (is_post && req.path == "/api/vocab/generate") {
+            return post_vocab_generate(req, db_, llm_, llm_gate_, config_.context_window);
         }
         if (is_post && req.path == "/api/tutor/chat") {
             return post_tutor_chat(req, llm_, llm_gate_, config_.context_window);
