@@ -24,9 +24,8 @@ int main(int argc, char* argv[]) {
     // Vocabulary generator:
     total_failures += run_test_vocab_generator();
 
-    // Deleting cards (disabled until the implementation):
-    // total_failures += run_test_card_delete();
-    (void)&run_test_card_delete;
+    // Deleting cards:
+    total_failures += run_test_card_delete();
 
     // Reports failed checks by throwing instead of returning a count.
     try {

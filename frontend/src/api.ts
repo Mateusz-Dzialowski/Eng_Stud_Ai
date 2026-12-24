@@ -144,8 +144,8 @@ export function createApiClient(
       }
       return request<Card>("/api/cards/review",jsonPost({ cardId, quality }));
     },
-    async deleteCard(): Promise<void> {
-      throw new Error("Not implemented: deleteCard");
+    async deleteCard(cardId: number): Promise<void> {
+      await request<{ deleted: boolean }>("/api/cards/delete", jsonPost({ cardId }));
     },
     async sendTutorMessage(
       message: string,

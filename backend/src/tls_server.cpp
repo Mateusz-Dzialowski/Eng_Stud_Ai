@@ -549,6 +549,14 @@ HttpResponse post_card_review(const HttpRequest& req, Database& db) {
     return json_response(200, to_json(*card));
 }
 
+HttpResponse post_card_delete(const HttpRequest& req, Database& db) {
+    const auto json = parse_object_body(req);
+    if (!db.delete_card(required_int(json, "cardId"))) {
+        throw ApiError(404, "card not found");
+    }
+    return json_response(200, JsonValue::Object{{"deleted", true}});
+}
+
 HttpResponse get_readings(const HttpRequest& req, Database& db) {
     return json_response(200, to_json_array(db.list_readings(parse_limit(req.query, 20, 50))));
 }
@@ -1246,6 +1254,9 @@ HttpResponse TlsServer::handle_request(const HttpRequest& req) {
         }
         if (is_post && req.path == "/api/cards/review") {
             return post_card_review(req, db_);
+        }
+        if (is_post && req.path == "/api/cards/delete") {
+            return post_card_delete(req, db_);
         }
         if (is_post && req.path == "/api/cards/lookup") {
             return post_cards_lookup(req, db_);
