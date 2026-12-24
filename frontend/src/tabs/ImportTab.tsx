@@ -24,7 +24,10 @@ export type ImportMode = "file" | "text" | "list";
 export interface ReviewItem {
   front: string;
   back: string;
+  /** Saved with the card: the third field of a word-list line, "" for a file or a text. */
   example: string;
+  /** Sentence sent with a translation request to get a better meaning; not saved. */
+  context: string;
   selected: boolean;
   likelyName: boolean;
   /**
@@ -154,6 +157,7 @@ function decodeText(data: ArrayBuffer): string {
  *   (checkEnglishWords) go to the end of the list and are marked. Likely names are not checked.
  *   When the check fails, the list is built without it.
  * - Marked words are hidden until a button shows them; selected ones are always on the list.
+ * - "Select all" above the list selects or clears the words of all its pages, not the hidden ones.
  * - The review list is shown in pages of PAGE_SIZE words.
  * - A repeated "Review words" adds only new words to an unsaved word-list review.
  * - "Translate" fills only empty meanings of the selected words, at most 12 per request.
@@ -189,6 +193,17 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
     setSession((s) => ({
       ...s,
       items: s.items.map((item) => (item.front === front ? { ...item, ...changes } : item)),
+    }));
+  }
+
+  /** Changes the words on the list, on all its pages; hidden words stay as they are. */
+  function setListedSelected(value: boolean) {
+    const fronts = new Set(listedItems.map((item) => item.front));
+    setSession((s) => ({
+      ...s,
+      items: s.items.map((item) =>
+        fronts.has(item.front) ? { ...item, selected: value } : item
+      ),
     }));
   }
 
@@ -280,7 +295,8 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
     const reviewItems = unknown.map(({ word, example, likelyName }) => ({
       front: word,
       back: "",
-      example,
+      example: "",
+      context: example,
       selected: false,
       likelyName,
       maybeForeign: foreign.has(word),
@@ -360,6 +376,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
           front,
           back,
           example,
+          context: example,
           selected: true,
           likelyName: false,
           maybeForeign: false,
@@ -399,8 +416,8 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
     }
     const request: TranslationItem[] = translatable
       .slice(0, MAX_TRANSLATE_ITEMS)
-      .map(({ front, example }) =>
-        example ? { word: front, context: example } : { word: front }
+      .map(({ front, context }) =>
+        context ? { word: front, context } : { word: front }
       );
     patch({ busy: "translate", status: skippedMessage, error: null });
     try {
@@ -470,6 +487,8 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
   const pages = pageCount(listedItems.length, PAGE_SIZE);
   const page = Math.min(session.page, pages);
   const pageItems = listedItems.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const allSelected = listedItems.every((item) => item.selected);
+  const someSelected = !allSelected && listedItems.some((item) => item.selected);
 
   const idle = busy === null;
   const saving = busy === "save";
@@ -621,6 +640,21 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
 
       {items.length > 0 && (
         <>
+          {listedItems.length > 0 && (
+            <label className="import-mode">
+              <input
+                type="checkbox"
+                // "indeterminate" has no HTML attribute, so it is set on the element.
+                ref={(box) => {
+                  if (box) box.indeterminate = someSelected;
+                }}
+                checked={allSelected}
+                disabled={saving}
+                onChange={() => setListedSelected(!allSelected)}
+              />
+              {t.import.selectAll(listedItems.length)}
+            </label>
+          )}
           <ul className="import-list">
             {pageItems.map((item) => (
               <li key={item.front} className="import-row">
@@ -649,16 +683,6 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
                   value={item.back}
                   disabled={saving}
                   onChange={(event) => updateItem(item.front, { back: event.target.value })}
-                />
-                <input
-                  type="text"
-                  className="input import-example"
-                  lang="en"
-                  aria-label={t.import.exampleFor(item.front)}
-                  placeholder={t.common.exampleOptional}
-                  value={item.example}
-                  disabled={saving}
-                  onChange={(event) => updateItem(item.front, { example: event.target.value })}
                 />
               </li>
             ))}

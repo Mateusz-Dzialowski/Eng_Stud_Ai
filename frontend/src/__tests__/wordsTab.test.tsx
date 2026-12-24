@@ -67,17 +67,12 @@ describe("WordsTab", () => {
     render(<WordsTab api={apiWith(listWords)} />);
 
     expect(await screen.findByRole("table")).toBeTruthy();
-    expect(headers()).toEqual(["Word", "Meaning", "Example"]);
+    expect(headers()).toEqual(["Word", "Meaning"]);
     expect(rows()).toHaveLength(3);
     const cells = within(rows()[0]!).getAllByRole("cell");
-    expect(cells.map((cell) => cell.textContent)).toEqual([
-      "word0",
-      "meaning0",
-      "Example with word0.",
-    ]);
+    expect(cells.map((cell) => cell.textContent)).toEqual(["word0", "meaning0"]);
     const langOf = (text: string) => screen.getByText(text).closest("[lang]")?.getAttribute("lang");
     expect(langOf("word0")).toBe("en");
-    expect(langOf("Example with word0.")).toBe("en");
     expect(langOf("meaning0")).not.toBe("en");
     expect(screen.getByText("Words: 3")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
@@ -171,7 +166,7 @@ describe("WordsTab", () => {
     }));
     const { container } = render(<WordsTab api={apiWith(listWords)} />);
 
-    expect(await screen.findAllByText(XSS)).toHaveLength(3);
+    expect(await screen.findAllByText(XSS)).toHaveLength(2);
     expect(container.querySelector("img")).toBeNull();
   });
 
@@ -183,7 +178,7 @@ describe("WordsTab", () => {
     );
 
     expect(await screen.findByText("Słówka: 30")).toBeTruthy();
-    expect(headers()).toEqual(["Słówko", "Znaczenie", "Przykład"]);
+    expect(headers()).toEqual(["Słówko", "Znaczenie"]);
     expect(screen.getByText("Strona 1 z 2")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Następna" })).toBeTruthy();
   });
@@ -224,5 +219,27 @@ describe("ApiClient.listWords", () => {
       page
     );
     expect(fetchMock.mock.calls[0]![0]).toBe("/api/words?offset=25&limit=25");
+  });
+});
+
+describe("Words tab without examples", () => {
+  it("has only the word and meaning columns", async () => {
+    render(<WordsTab api={apiWith(pagesOf(3))} />);
+    await screen.findByRole("table");
+
+    expect(headers()).toEqual(["Word", "Meaning"]);
+    expect(within(rows()[0]!).getAllByRole("cell")).toHaveLength(2);
+    expect(screen.queryByText("Example with word0.")).toBeNull();
+  });
+
+  it("has only those two columns in Polish", async () => {
+    render(
+      <LanguageContext.Provider value="pl">
+        <WordsTab api={apiWith(pagesOf(1))} />
+      </LanguageContext.Provider>
+    );
+    await screen.findByRole("table");
+
+    expect(headers()).toEqual(["Słówko", "Znaczenie"]);
   });
 });

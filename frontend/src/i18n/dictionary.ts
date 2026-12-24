@@ -65,7 +65,6 @@ export const en = {
     empty: "No saved words yet.",
     word: "Word",
     meaning: "Meaning",
-    example: "Example",
   },
   pager: {
     /** Accessible name of the bar. */
@@ -129,12 +128,12 @@ export const en = {
     tooLongSave: (words: string) => `Too long to save: ${words}`,
     saved: (created: number, skipped: number) => `Saved ${created}, skipped ${skipped}`,
     select: (word: string) => `Select ${word}`,
+    selectAll: (count: number) => `Select all (${count})`,
     likelyName: "(likely a name)",
     maybeForeign: "(maybe not English)",
     showForeign: (count: number) => `Show words that may not be English (${count})`,
     meaningOf: (word: string) => `Meaning of ${word}`,
     meaning: "Meaning",
-    exampleFor: (word: string) => `Example for ${word}`,
     manySelected: (count: number) =>
       `${count} words selected. That is a lot to learn at once.`,
     withoutMeaning: (count: number) =>
@@ -261,7 +260,6 @@ export const pl: Dictionary = {
     empty: "Nie masz jeszcze zapisanych słówek.",
     word: "Słówko",
     meaning: "Znaczenie",
-    example: "Przykład",
   },
   pager: {
     label: "Strony",
@@ -330,12 +328,12 @@ export const pl: Dictionary = {
     tooLongSave: (words) => `Za długie, aby zapisać: ${words}`,
     saved: (created, skipped) => `Zapisano: ${created}, pominięto: ${skipped}`,
     select: (word) => `Zaznacz: ${word}`,
+    selectAll: (count) => `Zaznacz wszystkie (${count})`,
     likelyName: "(pewnie nazwa własna)",
     maybeForeign: "(może nie po angielsku)",
     showForeign: (count) => `Pokaż słowa, które mogą nie być angielskie (${count})`,
     meaningOf: (word) => `Znaczenie: ${word}`,
     meaning: "Znaczenie",
-    exampleFor: (word) => `Przykład: ${word}`,
     manySelected: (count) =>
       `Zaznaczono ${count} ${polishPlural(count, "słówko", "słówka", "słówek")}. ` +
       "To dużo naraz.",

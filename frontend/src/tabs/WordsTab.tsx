@@ -9,8 +9,8 @@ export interface WordsTabProps {
 }
 
 /**
- * All saved flashcards as a table with the columns word, meaning and example, PAGE_SIZE rows
- * per page (api.listWords), starting at page 1.
+ * All saved flashcards as a table with the columns word and meaning, PAGE_SIZE rows per page
+ * (api.listWords), starting at page 1.
  * - Above the table: the number of all cards ("Words: 120").
  * - No cards: a message instead of the table.
  * - A failed request shows the error in an element with role "alert".
@@ -18,7 +18,7 @@ export interface WordsTabProps {
  *   request is ignored.
  * - A page that turns out to be empty while total > 0 (cards were deleted) is replaced by the
  *   last existing page.
- * - The English word and example are marked with lang="en". Card texts are plain text.
+ * - The English word is marked with lang="en". Card texts are plain text.
  */
 export function WordsTab({ api }: WordsTabProps) {
   const t = useT();
@@ -82,7 +82,6 @@ export function WordsTab({ api }: WordsTabProps) {
               <tr>
                 <th scope="col">{t.words.word}</th>
                 <th scope="col">{t.words.meaning}</th>
-                <th scope="col">{t.words.example}</th>
               </tr>
             </thead>
             <tbody>
@@ -90,7 +89,6 @@ export function WordsTab({ api }: WordsTabProps) {
                 <tr key={card.id}>
                   <td lang="en">{card.front}</td>
                   <td>{card.back}</td>
-                  <td lang="en">{card.example}</td>
                 </tr>
               ))}
             </tbody>
