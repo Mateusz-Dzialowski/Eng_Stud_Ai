@@ -81,6 +81,33 @@ const MAX_BATCH_CARDS = 100;
 const MAX_BATCH_BYTES = 60_000;
 const MANY_SELECTED = 50;
 const MAX_SOURCE_CHARS = 100;
+// Server limits, in UTF-8 bytes (not string length).
+const MAX_TRANSLATE_WORD_BYTES = 80;
+const MAX_FRONT_BYTES = 120;
+const MAX_BACK_BYTES = 240;
+const MAX_EXAMPLE_BYTES = 400;
+
+const encoder = new TextEncoder();
+
+function fitsBytes(value: string, maxBytes: number): boolean {
+  return encoder.encode(value).length <= maxBytes;
+}
+
+function fitsCardLimits({ front, back, example = "" }: BulkCardInput): boolean {
+  return (
+    fitsBytes(front, MAX_FRONT_BYTES) &&
+    fitsBytes(back, MAX_BACK_BYTES) &&
+    fitsBytes(example, MAX_EXAMPLE_BYTES)
+  );
+}
+
+function toCard({ front, back, example }: ReviewItem): BulkCardInput {
+  return {
+    front: front.trim(),
+    back: back.trim(),
+    ...(example.trim() ? { example: example.trim() } : {}),
+  };
+}
 
 /**
  * Running file or text reading of each session, so that Cancel also works after a tab switch.
@@ -109,9 +136,11 @@ function decodeText(data: ArrayBuffer): string {
 /**
  * Vocabulary import tab: PDF/.txt file, pasted text or word list -> review list -> flashcards.
  * - Words that already have a card are hidden (findKnownFronts).
+ * - A repeated "Review words" adds only new words to an unsaved word-list review.
  * - "Translate" fills only empty meanings of the selected words, at most 12 per request.
  * - "Save" sends selected words with a meaning in batches (splitCardBatches); saved and skipped
  *   words leave the list, the others stay after an error.
+ * - Words and cards over the server byte limits are not sent; they stay and are named.
  * - All imported and model text is rendered as plain text.
  */
 export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTabProps) {
@@ -266,6 +295,10 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
     const { entries, skippedLines } = parseWordList(wordList);
     // The front identifies a row, so a repeated word is listed once.
     const unique = new Map<string, ReviewItem>();
+    // Unsaved words of an earlier word list stay as the learner left them.
+    if (session.source === "word-list") {
+      for (const item of items) unique.set(item.front.toLowerCase(), item);
+    }
     for (const { front, back, example } of entries) {
       const key = front.toLowerCase();
       if (!unique.has(key)) {
@@ -286,14 +319,26 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
   const selected = items.filter((item) => item.selected);
   const untranslated = selected.filter((item) => !item.back.trim());
   const saveable = selected.filter((item) => item.front.trim() && item.back.trim());
+  const translatable = untranslated.filter((item) =>
+    fitsBytes(item.front, MAX_TRANSLATE_WORD_BYTES)
+  );
 
   async function translate() {
-    const request: TranslationItem[] = untranslated
+    const tooLong = untranslated.filter((item) => !translatable.includes(item));
+    const skippedMessage =
+      tooLong.length > 0
+        ? `Too long to translate: ${tooLong.map((item) => item.front).join(", ")}`
+        : null;
+    if (translatable.length === 0) {
+      patch({ status: null, error: skippedMessage });
+      return;
+    }
+    const request: TranslationItem[] = translatable
       .slice(0, MAX_TRANSLATE_ITEMS)
       .map(({ front, example }) =>
         example ? { word: front, context: example } : { word: front }
       );
-    patch({ busy: "translate", error: null });
+    patch({ busy: "translate", status: skippedMessage, error: null });
     try {
       const { translations } = await api.translateWords(request);
       const backs = new Map(translations.map(({ word, back }) => [word.toLowerCase(), back]));
@@ -313,14 +358,15 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
   }
 
   async function save() {
-    const sent = saveable;
-    const cards: BulkCardInput[] = sent.map(({ front, back, example }) => ({
-      front: front.trim(),
-      back: back.trim(),
-      ...(example.trim() ? { example: example.trim() } : {}),
-    }));
+    const sent = saveable.filter((item) => fitsCardLimits(toCard(item)));
+    const cards = sent.map(toCard);
+    const tooLong = saveable.filter((item) => !sent.includes(item));
+    const skippedMessage =
+      tooLong.length > 0
+        ? `Too long to save: ${tooLong.map((item) => item.front).join(", ")}`
+        : null;
     const source = Array.from(session.source).slice(0, MAX_SOURCE_CHARS).join("");
-    patch({ busy: "save", status: null, error: null });
+    patch({ busy: "save", status: skippedMessage, error: null });
     let created = 0;
     let skipped = 0;
     let offset = 0;
@@ -332,7 +378,8 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
         // Batches keep the order of the cards, so this is the part that was just sent.
         const done = new Set(sent.slice(offset, offset + batch.length).map((item) => item.front));
         offset += batch.length;
-        const message = `Saved ${created}, skipped ${skipped}`;
+        const saved = `Saved ${created}, skipped ${skipped}`;
+        const message = skippedMessage ? `${saved}. ${skippedMessage}` : saved;
         setSession((s) => ({
           ...s,
           items: s.items.filter((item) => !done.has(item.front)),
@@ -551,7 +598,7 @@ export function ImportTab({ api, sessionState, openPdfImpl = openPdf }: ImportTa
               disabled={!idle || untranslated.length === 0}
               onClick={() => void translate()}
             >
-              {untranslated.length > MAX_TRANSLATE_ITEMS
+              {translatable.length > MAX_TRANSLATE_ITEMS
                 ? `Translate next ${MAX_TRANSLATE_ITEMS}`
                 : "Translate"}
             </button>

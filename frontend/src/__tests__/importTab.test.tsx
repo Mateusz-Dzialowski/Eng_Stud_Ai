@@ -212,7 +212,7 @@ describe("ImportTab", () => {
   });
 });
 
-describe.skip("ImportTab review fixes", () => {
+describe("ImportTab review fixes", () => {
   const shownMessages = () =>
     [...screen.queryAllByRole("alert"), ...screen.queryAllByRole("status")]
       .map((element) => element.textContent)
