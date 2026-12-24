@@ -21,9 +21,8 @@ int main(int argc, char* argv[]) {
     total_failures += run_test_cards_bulk();
     total_failures += run_test_vocab_api();
 
-    // Vocabulary generator (disabled in Commit 1; will be enabled in Commit 2):
-    // total_failures += run_test_vocab_generator();
-    (void)&run_test_vocab_generator;
+    // Vocabulary generator:
+    total_failures += run_test_vocab_generator();
 
     // Deleting cards (disabled until the implementation):
     // total_failures += run_test_card_delete();
