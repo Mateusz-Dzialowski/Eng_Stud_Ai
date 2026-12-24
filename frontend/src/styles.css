@@ -84,7 +84,7 @@ body {
 
 .tab-nav {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 8px;
   margin-bottom: 16px;
 }
@@ -267,8 +267,71 @@ body {
   text-decoration: underline;
 }
 
+.import-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.import-mode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.import-page {
+  width: 6rem;
+}
+
+.import-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.import-word {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.import-example {
+  grid-column: 1 / -1;
+  font-size: 0.9rem;
+}
+
 @media (max-width: 560px) {
+  /* Six columns: three tabs in the first row, two wider ones in the second. */
   .tab-nav {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(6, 1fr);
+  }
+
+  .tab-btn {
+    grid-column: span 2;
+  }
+
+  .tab-btn:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+
+  .import-row {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -61,7 +61,7 @@ async function reviewList(list: string) {
   await screen.findAllByRole("checkbox");
 }
 
-describe.skip("ImportTab", () => {
+describe("ImportTab", () => {
   it("offers three source modes", () => {
     render(<ImportTab api={createMockApi()} />);
 
