@@ -1,5 +1,6 @@
 import type {
   ApiClient,
+  BulkCardsInput,
   BulkCardsResult,
   Card,
   ChatHistoryItem,
@@ -10,6 +11,7 @@ import type {
   NewReadingInput,
   ReadingPassage,
   ReviewCardInput,
+  TranslationItem,
   TranslationResult,
   TutorReply,
 } from "./types";
@@ -37,6 +39,12 @@ const REQUEST_TIMEOUT_MS = 120_000;
 function requireText(value: string, field: string): void {
   if (value.trim().length === 0) {
     throw new Error(`${field} must not be blank`);
+  }
+}
+
+function requireCount(count: number, max: number, field: string): void {
+  if (count < 1 || count > max) {
+    throw new Error(`${field} must have 1 to ${max} items`);
   }
 }
 
@@ -155,14 +163,28 @@ export function createApiClient(
       requireText(input.body, "Reading body");
       return request<ReadingPassage>("/api/reading",jsonPost(input));
     },
-    async findKnownFronts(): Promise<string[]> {
-      throw new Error("Not implemented: findKnownFronts");
+    async findKnownFronts(fronts: string[]): Promise<string[]> {
+      requireCount(fronts.length, 500, "Fronts");
+      const response = await request<{ known: string[] }>(
+        "/api/cards/lookup",
+        jsonPost({ fronts })
+      );
+      return response.known;
     },
-    async createCards(): Promise<BulkCardsResult> {
-      throw new Error("Not implemented: createCards");
+    async createCards({ source, cards }: BulkCardsInput): Promise<BulkCardsResult> {
+      requireCount(cards.length, 100, "Cards");
+      for (const card of cards) {
+        requireText(card.front, "Card front");
+        requireText(card.back, "Card back");
+      }
+      return request<BulkCardsResult>("/api/cards/bulk", jsonPost({ source, cards }));
     },
-    async translateWords(): Promise<TranslationResult> {
-      throw new Error("Not implemented: translateWords");
+    async translateWords(items: TranslationItem[]): Promise<TranslationResult> {
+      requireCount(items.length, 12, "Words");
+      for (const item of items) {
+        requireText(item.word, "Word");
+      }
+      return request<TranslationResult>("/api/vocab/translate", jsonPost({ items }));
     },
     async generateVocab(): Promise<GenerateVocabResult> {
       throw new Error("Not implemented: generateVocab");

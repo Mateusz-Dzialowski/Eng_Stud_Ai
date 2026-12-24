@@ -1,13 +1,24 @@
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type Dispatch,
   type FormEvent,
   type SetStateAction,
 } from "react";
-import { splitPassageForDisplay, tokenizeChunk } from "../readingChunks";
-import type { ApiClient, ReadingPassage } from "../types";
+import { createLatestOnly } from "../latestOnly";
+import { splitPassageForDisplay, tokenizeChunk, type TextToken } from "../readingChunks";
+import type { ApiClient, ReadingPassage, TranslationResult } from "../types";
+import {
+  extendRange,
+  MAX_CONTEXT_BYTES,
+  MAX_EXAMPLE_BYTES,
+  phraseText,
+  sentenceAround,
+  type TokenRange,
+} from "../wordContext";
+import { WordCardPanel, type MeaningState } from "./WordCardPanel";
 
 /** Unsent fields of the "New passage" form. */
 export interface ReadingDraft {
@@ -24,97 +35,55 @@ export interface ReadingTabProps {
   draftState?: [ReadingDraft, Dispatch<SetStateAction<ReadingDraft>>];
 }
 
-/** The clicked word; `key` changes on every click so the form starts empty again. */
+/**
+ * The selected word or phrase. `key` is new for every selection, so that answers can be matched
+ * to it and the card form starts empty again.
+ */
 interface WordSelection {
   key: number;
-  word: string;
   chunkIndex: number;
+  /** Token index of the clicked word. */
+  clicked: number;
+  range: TokenRange;
+}
+
+/** One request for the meaning of a selection. */
+interface LookupQuery {
+  key: number;
+  word: string;
+  context: string;
 }
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Quick inline form that saves one word from the passage as a flashcard. */
-function WordCardForm({ api, word }: { api: ApiClient; word: string }) {
-  const [back, setBack] = useState("");
-  const [example, setExample] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!back.trim()) {
-      setError("Back / Meaning is required.");
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    try {
-      await api.createCard({
-        front: word,
-        back: back.trim(),
-        example: example.trim(),
-        source: "reading",
-      });
-      setSaved(true);
-    } catch (reason) {
-      setError(errorMessage(reason));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  if (saved) {
-    return (
-      <p className="correction-box" role="status">
-        {`Saved "${word}" as a flashcard.`}
-      </p>
-    );
-  }
-
-  return (
-    <form className="card-box stack" onSubmit={(event) => void save(event)}>
-      <label htmlFor="word-front">Front</label>
-      <input id="word-front" className="input" value={word} readOnly />
-      <label htmlFor="word-back">Back / Meaning</label>
-      <input
-        id="word-back"
-        className="input"
-        required
-        value={back}
-        onChange={(event) => setBack(event.target.value)}
-      />
-      <label htmlFor="word-example">Example (optional)</label>
-      <input
-        id="word-example"
-        className="input"
-        value={example}
-        onChange={(event) => setExample(event.target.value)}
-      />
-      {error !== null && (
-        <div className="error-banner" role="alert">
-          {error}
-        </div>
-      )}
-      <button type="submit" className="btn btn-primary" disabled={saving}>
-        Save card
-      </button>
-    </form>
-  );
+function toMeaning(
+  result: { ok: true; value: TranslationResult } | { ok: false; error: unknown }
+): MeaningState {
+  if (!result.ok) return { status: "error", message: errorMessage(result.error) };
+  const back = result.value.translations[0]?.back.trim();
+  return back
+    ? { status: "ready", back }
+    : { status: "error", message: "The model did not return a meaning." };
 }
 
 /**
  * Reading passages tab backed by GET /api/reading, POST /api/reading, and POST /api/cards.
  * - Lists saved passages and lets the user add a new passage (title, optional level, body).
  * - Displays the selected passage in chunks via splitPassageForDisplay + tokenizeChunk.
- * - Clicking a vocabulary word opens a quick inline form to save it as a flashcard (source: "reading").
+ * - Clicking a word shows its meaning in that sentence (POST /api/vocab/translate) and lets the
+ *   learner extend it to a phrase and save it as a flashcard (source: "reading").
  */
 export function ReadingTab({ api, draftState }: ReadingTabProps) {
   const [passages, setPassages] = useState<ReadingPassage[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [selection, setSelection] = useState<WordSelection | null>(null);
+  // Both remember which selection they belong to, so late answers are not shown for another one.
+  const [lookup, setLookup] = useState<{ key: number; meaning: MeaningState } | null>(null);
+  const [knownKey, setKnownKey] = useState<number | null>(null);
+  const lastKey = useRef(0);
+  const translator = useRef<{ request(query: LookupQuery): void } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const localDraftState = useState(EMPTY_READING_DRAFT);
@@ -141,6 +110,16 @@ export function ReadingTab({ api, draftState }: ReadingTabProps) {
     };
   }, [api]);
 
+  // Created in an effect, because cancel() is final and StrictMode runs effects twice.
+  useEffect(() => {
+    const runner = createLatestOnly(
+      ({ word, context }: LookupQuery) => api.translateWords([{ word, context }]),
+      (query, result) => setLookup({ key: query.key, meaning: toMeaning(result) })
+    );
+    translator.current = runner;
+    return () => runner.cancel();
+  }, [api]);
+
   const passage = passages.find((item) => item.id === selectedId);
   const chunks = useMemo(
     () => (passage ? splitPassageForDisplay(passage.body).map((chunk) => tokenizeChunk(chunk)) : []),
@@ -152,8 +131,53 @@ export function ReadingTab({ api, draftState }: ReadingTabProps) {
     setSelection(null);
   }
 
-  function selectWord(word: string, chunkIndex: number) {
-    setSelection((previous) => ({ key: (previous?.key ?? 0) + 1, word, chunkIndex }));
+  function requestMeaning(key: number, tokens: TextToken[], range: TokenRange) {
+    setLookup(null);
+    translator.current?.request({
+      key,
+      word: phraseText(tokens, range),
+      context: sentenceAround(tokens, range, MAX_CONTEXT_BYTES),
+    });
+  }
+
+  function choose(chunkIndex: number, clicked: number, range: TokenRange) {
+    const tokens = chunks[chunkIndex];
+    if (!tokens) return;
+    const key = ++lastKey.current;
+    setSelection({ key, chunkIndex, clicked, range });
+    requestMeaning(key, tokens, range);
+    api
+      .findKnownFronts([phraseText(tokens, range)])
+      .then((known) => {
+        if (key === lastKey.current && known.length > 0) setKnownKey(key);
+      })
+      // Only a hint: without it the card can still be saved.
+      .catch(() => {});
+  }
+
+  /** The card panel for the current selection in this chunk. */
+  function renderPanel({ key, chunkIndex, clicked, range }: WordSelection, tokens: TextToken[]) {
+    const previous = extendRange(tokens, range, -1);
+    const next = extendRange(tokens, range, 1);
+    const extended = range.first !== clicked || range.last !== clicked;
+    return (
+      <WordCardPanel
+        key={key}
+        api={api}
+        word={phraseText(tokens, range)}
+        example={sentenceAround(tokens, range, MAX_EXAMPLE_BYTES)}
+        meaning={lookup?.key === key ? lookup.meaning : { status: "loading" }}
+        known={knownKey === key}
+        onRetry={() => requestMeaning(key, tokens, range)}
+        onAddPrevious={previous ? () => choose(chunkIndex, clicked, previous) : undefined}
+        onAddNext={next ? () => choose(chunkIndex, clicked, next) : undefined}
+        onReset={
+          extended
+            ? () => choose(chunkIndex, clicked, { first: clicked, last: clicked })
+            : undefined
+        }
+      />
+    );
   }
 
   function updateDraft(field: keyof ReadingDraft, value: string) {
@@ -206,30 +230,34 @@ export function ReadingTab({ api, draftState }: ReadingTabProps) {
       {passage && (
         <article className="card-box stack">
           <h3>{passage.title}</h3>
-          <p className="muted">Click a word to save it as a flashcard.</p>
+          <p className="muted">Click a word to see its meaning and save it as a flashcard.</p>
           {chunks.map((tokens, chunkIndex) => (
             <div key={`${passage.id}-${chunkIndex}`} className="stack">
               <p style={{ whiteSpace: "pre-wrap" }}>
                 {tokens.map((token, tokenIndex) => {
-                  const { word } = token;
-                  return word === null ? (
+                  const selected =
+                    selection?.chunkIndex === chunkIndex &&
+                    tokenIndex >= selection.range.first &&
+                    tokenIndex <= selection.range.last;
+                  return token.word === null ? (
                     <span key={tokenIndex}>{token.text}</span>
                   ) : (
                     <button
                       key={tokenIndex}
                       type="button"
                       className="word-token"
-                      onClick={() => selectWord(word, chunkIndex)}
+                      aria-pressed={selected || undefined}
+                      onClick={() =>
+                        choose(chunkIndex, tokenIndex, { first: tokenIndex, last: tokenIndex })
+                      }
                     >
                       {token.text}
                     </button>
                   );
                 })}
               </p>
-              {/* The form opens under the clicked chunk, so it stays on screen on a phone. */}
-              {selection?.chunkIndex === chunkIndex && (
-                <WordCardForm key={selection.key} api={api} word={selection.word} />
-              )}
+              {/* The panel opens under the clicked chunk, so it stays on screen on a phone. */}
+              {selection?.chunkIndex === chunkIndex && renderPanel(selection, tokens)}
             </div>
           ))}
         </article>

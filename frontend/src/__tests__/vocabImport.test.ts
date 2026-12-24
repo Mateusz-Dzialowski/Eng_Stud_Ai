@@ -16,7 +16,7 @@ function manyWords(count: number): string[] {
   );
 }
 
-describe.skip("extractVocabulary", () => {
+describe("extractVocabulary", () => {
   it("merges duplicates ignoring case and counts them", () => {
     const { candidates, totalUnique } = extractVocabulary("River river. RIVER flows.");
 
@@ -94,7 +94,7 @@ describe.skip("extractVocabulary", () => {
   });
 });
 
-describe.skip("parseWordList", () => {
+describe("parseWordList", () => {
   it("accepts tab, semicolon and spaced hyphen separators", () => {
     const { entries, skippedLines } = parseWordList(
       "apple\tjabłko\nriver; rzeka\nwell-known - znany"
@@ -137,7 +137,7 @@ describe.skip("parseWordList", () => {
   });
 });
 
-describe.skip("splitCardBatches", () => {
+describe("splitCardBatches", () => {
   it("puts at most 100 cards in a batch and keeps the order", () => {
     const cards = Array.from({ length: 250 }, (_, i) => i);
     const batches = splitCardBatches(cards);

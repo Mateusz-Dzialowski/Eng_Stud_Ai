@@ -36,7 +36,7 @@ function namedError(name: string): Error {
 
 const data = () => new ArrayBuffer(8);
 
-describe.skip("openPdf", () => {
+describe("openPdf", () => {
   it("reports the page count and extracts only the requested pages", async () => {
     const pdf = fakePdfjs(["one", "two", "three", "four"]);
     const onPage = vi.fn();
@@ -130,7 +130,7 @@ describe.skip("openPdf", () => {
   });
 });
 
-describe.skip("joinPdfTextItems", () => {
+describe("joinPdfTextItems", () => {
   it("concatenates items and breaks lines at EOL", () => {
     expect(
       joinPdfTextItems([line("Hello"), line(" "), line("world", true), line("again", true)])
