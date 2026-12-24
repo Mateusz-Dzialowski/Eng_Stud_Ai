@@ -1,17 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useT } from "../i18n/language";
+import { errorMessage, type UiMessage } from "../i18n/messages";
 import type { ApiClient, Card } from "../types";
 import { DeleteCardButton } from "./DeleteCardButton";
 import { VocabGenerator } from "./VocabGenerator";
 
 export interface CardsTabProps {
   api: ApiClient;
-}
-
-/** SM-2 grades; the array index is the quality value sent to the server. */
-const GRADE_LABELS = ["Again", "Hard", "Difficult", "OK", "Good", "Easy"] as const;
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /**
@@ -21,6 +16,7 @@ function errorMessage(error: unknown): string {
  * - Includes a form to add a new flashcard (front, back, optional example).
  */
 export function CardsTab({ api }: CardsTabProps) {
+  const t = useT();
   // A new object on every toggle click, so clicking the active mode reloads the list.
   const [query, setQuery] = useState({ dueOnly: true });
   const [queue, setQueue] = useState<Card[]>([]);
@@ -28,7 +24,7 @@ export function CardsTab({ api }: CardsTabProps) {
   const [revealedId, setRevealedId] = useState<number | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiMessage | null>(null);
   const [front, setFront] = useState("");
   const [back, setBack] = useState("");
   const [example, setExample] = useState("");
@@ -96,7 +92,7 @@ export function CardsTab({ api }: CardsTabProps) {
       source: "manual",
     };
     if (!input.front || !input.back) {
-      setError("Front and back are required.");
+      setError({ text: (t) => t.cards.frontBackRequired });
       return;
     }
     setAdding(true);
@@ -127,23 +123,23 @@ export function CardsTab({ api }: CardsTabProps) {
             aria-pressed={query.dueOnly === dueOnly}
             onClick={() => setQuery({ dueOnly })}
           >
-            {dueOnly ? "Due now" : "All cards"}
+            {dueOnly ? t.cards.dueNow : t.cards.allCards}
           </button>
         ))}
-        {!loading && <span className="muted">Cards in queue: {queue.length}</span>}
+        {!loading && <span className="muted">{t.cards.inQueue(queue.length)}</span>}
       </div>
 
       {error !== null && (
         <div className="error-banner" role="alert">
-          {error}
+          {error.text(t)}
         </div>
       )}
 
       {loading ? (
-        <p className="muted">Loading cards...</p>
+        <p className="muted">{t.cards.loading}</p>
       ) : card === undefined ? (
         // After a failed load the queue is unknown, not empty.
-        error === null && <p className="muted">No cards to review.</p>
+        error === null && <p className="muted">{t.cards.noCards}</p>
       ) : (
         <div className="card-box stack">
           <strong>{card.front}</strong>
@@ -152,9 +148,10 @@ export function CardsTab({ api }: CardsTabProps) {
               <div>{card.back}</div>
               {card.example && <div className="muted">{card.example}</div>}
               <div className="quality-grid">
-                {GRADE_LABELS.map((label, quality) => (
+                {t.cards.grades.map((label, quality) => (
+                  // The array index is the SM-2 quality value sent to the server.
                   <button
-                    key={label}
+                    key={quality}
                     type="button"
                     className="btn"
                     disabled={reviewing}
@@ -167,7 +164,7 @@ export function CardsTab({ api }: CardsTabProps) {
             </>
           ) : (
             <button type="button" className="btn btn-primary" onClick={() => setRevealedId(card.id)}>
-              Show answer
+              {t.cards.showAnswer}
             </button>
           )}
           {/* The key gives every card its own button, so an open question never moves on. */}
@@ -186,8 +183,8 @@ export function CardsTab({ api }: CardsTabProps) {
       )}
 
       <form className="stack" onSubmit={(event) => void addCard(event)}>
-        <h3>New card</h3>
-        <label htmlFor="card-front">Front</label>
+        <h3>{t.cards.newCard}</h3>
+        <label htmlFor="card-front">{t.common.front}</label>
         <input
           id="card-front"
           className="input"
@@ -195,7 +192,7 @@ export function CardsTab({ api }: CardsTabProps) {
           value={front}
           onChange={(event) => setFront(event.target.value)}
         />
-        <label htmlFor="card-back">Back</label>
+        <label htmlFor="card-back">{t.cards.back}</label>
         <input
           id="card-back"
           className="input"
@@ -203,7 +200,7 @@ export function CardsTab({ api }: CardsTabProps) {
           value={back}
           onChange={(event) => setBack(event.target.value)}
         />
-        <label htmlFor="card-example">Example (optional)</label>
+        <label htmlFor="card-example">{t.common.exampleOptional}</label>
         <input
           id="card-example"
           className="input"
@@ -211,7 +208,7 @@ export function CardsTab({ api }: CardsTabProps) {
           onChange={(event) => setExample(event.target.value)}
         />
         <button type="submit" className="btn btn-primary" disabled={adding}>
-          Add card
+          {t.cards.addCard}
         </button>
       </form>
 

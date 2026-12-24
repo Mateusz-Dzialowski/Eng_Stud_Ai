@@ -1,4 +1,6 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
+import { useT } from "../i18n/language";
+import { errorMessage, type UiMessage } from "../i18n/messages";
 import type { ApiClient, GrammarQuestion } from "../types";
 
 export interface GrammarTabProps {
@@ -13,7 +15,7 @@ export interface GrammarSession {
   score: { correct: number; answered: number };
   loading: boolean;
   /** Last error shown to the learner, or null when there is none. */
-  error: string | null;
+  error: UiMessage | null;
 }
 
 export const EMPTY_GRAMMAR_SESSION: GrammarSession = {
@@ -24,10 +26,6 @@ export const EMPTY_GRAMMAR_SESSION: GrammarSession = {
   error: null,
 };
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /**
  * Grammar quiz tab backed by POST /api/quiz/grammar.
  * - Generates a multiple-choice question on demand.
@@ -35,6 +33,7 @@ function errorMessage(error: unknown): string {
  * - Tracks correct/total answered count for the current session.
  */
 export function GrammarTab({ api, sessionState }: GrammarTabProps) {
+  const t = useT();
   const localState = useState(EMPTY_GRAMMAR_SESSION);
   const [{ question, selected, score, loading, error }, setSession] = sessionState ?? localState;
 
@@ -75,18 +74,18 @@ export function GrammarTab({ api, sessionState }: GrammarTabProps) {
           disabled={loading}
           onClick={() => void generate()}
         >
-          New question
+          {t.grammar.newQuestion}
         </button>
-        <span className="muted">{`Score: ${score.correct} / ${score.answered}`}</span>
+        <span className="muted">{t.grammar.score(score.correct, score.answered)}</span>
       </div>
 
       {error !== null && (
         <div className="error-banner" role="alert">
-          {error}
+          {error.text(t)}
         </div>
       )}
 
-      {loading && <p className="muted">Generating a question...</p>}
+      {loading && <p className="muted">{t.grammar.generating}</p>}
 
       {question !== null && (
         <div className="card-box stack">
@@ -108,8 +107,8 @@ export function GrammarTab({ api, sessionState }: GrammarTabProps) {
             <div className="correction-box" role="status">
               <strong>
                 {selected === question.correct_index
-                  ? "Correct!"
-                  : `Incorrect. The right answer is: ${question.options[question.correct_index] ?? ""}`}
+                  ? t.grammar.correct
+                  : t.grammar.incorrect(question.options[question.correct_index] ?? "")}
               </strong>
               <div>{question.explanation_pl}</div>
             </div>

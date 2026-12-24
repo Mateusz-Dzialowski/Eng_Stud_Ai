@@ -1,5 +1,7 @@
 import { useRef, useState, type ReactElement } from "react";
 import { ApiClientError } from "../api";
+import { useT } from "../i18n/language";
+import { errorMessage, type UiMessage } from "../i18n/messages";
 import type { ApiClient } from "../types";
 
 export interface DeleteCardButtonProps {
@@ -24,9 +26,10 @@ export function DeleteCardButton({
   disabled,
   onDeleted,
 }: DeleteCardButtonProps): ReactElement {
+  const t = useT();
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiMessage | null>(null);
   // A ref changes immediately, state only at the next render: this stops a fast double click.
   const busy = useRef(false);
 
@@ -42,7 +45,7 @@ export function DeleteCardButton({
     } catch (reason) {
       // 404: the card is already gone, which is what the user wanted.
       if (!(reason instanceof ApiClientError && reason.status === 404)) {
-        setError(reason instanceof Error ? reason.message : String(reason));
+        setError(errorMessage(reason));
         setDeleting(false);
         busy.current = false;
         return;
@@ -55,19 +58,19 @@ export function DeleteCardButton({
     <div className="row delete-card">
       {error !== null && (
         <div className="error-banner" role="alert">
-          {error}
+          {error.text(t)}
         </div>
       )}
       {confirming ? (
         <>
-          <span>Delete this card?</span>
+          <span>{t.deleteCard.confirm}</span>
           <button
             type="button"
             className="btn btn-danger"
             disabled={disabled || deleting}
             onClick={() => void deleteCard()}
           >
-            Yes, delete
+            {t.deleteCard.yes}
           </button>
           {/* Last, where "Delete card" was: a double tap cancels instead of deleting. */}
           <button
@@ -79,7 +82,7 @@ export function DeleteCardButton({
               setError(null);
             }}
           >
-            Cancel
+            {t.common.cancel}
           </button>
         </>
       ) : (
@@ -89,7 +92,7 @@ export function DeleteCardButton({
           disabled={disabled}
           onClick={() => setConfirming(true)}
         >
-          Delete card
+          {t.deleteCard.delete}
         </button>
       )}
     </div>
