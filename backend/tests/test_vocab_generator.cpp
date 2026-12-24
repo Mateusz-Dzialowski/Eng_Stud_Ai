@@ -698,6 +698,43 @@ void test_api_database_not_locked(TestContext& ctx) {
     });
 }
 
+// ---------------------------------------------------------------------------------------------
+// Review fixes
+
+void test_review_fixes(TestContext& ctx) {
+    const std::vector<std::pair<std::string, std::string>> prefixed{
+        {"To run", "run"},
+        {"TO run", "run"},
+        {"tO run", "run"},
+        {"Tokyo", "Tokyo"},
+        {"tomato", "tomato"},
+    };
+    for (const auto& word : prefixed) {
+        const std::string label = "parser, leading 'to' in: " + word.first;
+        ctx.run_case(label, [&] {
+            const auto cards = engstud::parse_generated_cards(make_line(word.first, "tekst"));
+            ctx.check(fronts_of(cards) == Strings{word.second}, label);
+        });
+    }
+
+    for (const std::string word : {"--", "'", "- '", "To --"}) {
+        const std::string label = "parser drops a word without letters: " + word;
+        ctx.run_case(label, [&] {
+            ctx.check(
+                engstud::parse_generated_cards(make_line(word, "tekst")).empty(), label
+            );
+        });
+    }
+
+    for (const std::string word : {"well-known", "I"}) {
+        const std::string label = "parser keeps a word with letters: " + word;
+        ctx.run_case(label, [&] {
+            const auto cards = engstud::parse_generated_cards(make_line(word, "tekst"));
+            ctx.check(fronts_of(cards) == Strings{word}, label);
+        });
+    }
+}
+
 }  // namespace
 
 int run_test_vocab_generator() {
@@ -714,6 +751,7 @@ int run_test_vocab_generator() {
     test_api_model_errors(ctx);
     test_api_busy(ctx);
     test_api_database_not_locked(ctx);
+    (void)&test_review_fixes;  // Enabled together with the fixes.
 
     return ctx.failed;
 }
