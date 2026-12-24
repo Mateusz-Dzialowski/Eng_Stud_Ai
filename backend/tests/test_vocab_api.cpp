@@ -551,5 +551,27 @@ int run_test_vocab_api() {
     test_translate_model_errors(ctx);
     test_translate_busy(ctx);
 
+    // Regression guard: the web client sends "source" once, next to the cards.
+    ctx.run_case("bulk applies the top-level source", [&] {
+        Api api;
+        const auto resp = api.post(
+            kBulkPath,
+            R"({"source":"import-pdf","cards":[{"front":"apple","back":"jabłko"},)"
+            R"({"front":"river","back":"rzeka","source":"manual"}]})"
+        );
+        check_status(ctx, resp, 200, "bulk with a top-level source");
+        ctx.check(read_created(resp) == 2, "bulk with a top-level source: created 2");
+
+        bool default_stored = false;
+        bool override_stored = false;
+        for (const auto& card : api.db.list_cards(false, 0, 1000)) {
+            default_stored =
+                default_stored || (card.front == "apple" && card.source == "import-pdf");
+            override_stored = override_stored || (card.front == "river" && card.source == "manual");
+        }
+        ctx.check(default_stored, "bulk: a card without its own source gets the top-level one");
+        ctx.check(override_stored, "bulk: the source of a card overrides the top-level one");
+    });
+
     return ctx.failed;
 }

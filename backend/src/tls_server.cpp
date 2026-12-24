@@ -2,6 +2,7 @@
 
 #include "engstud/json_util.h"
 #include "engstud/study_service.h"
+#include "engstud/vocab_service.h"
 
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -33,6 +34,11 @@ using Clock = std::chrono::steady_clock;
 
 constexpr std::size_t kMaxQueuedConnections = 32;
 constexpr std::uintmax_t kMaxStaticFileBytes = 16 * 1024 * 1024;
+constexpr std::size_t kMaxLookupFronts = 500;
+constexpr std::size_t kMaxBulkCards = 100;
+constexpr std::size_t kMaxFrontBytes = 120;
+constexpr std::size_t kMaxBackBytes = 240;
+constexpr std::size_t kMaxExampleBytes = 400;
 constexpr std::chrono::milliseconds kPollSlice{200};
 constexpr std::chrono::seconds kLlmGateWait{2};
 constexpr std::chrono::seconds kDrainTimeout{1};
@@ -431,6 +437,33 @@ std::int64_t required_int(const JsonValue& json, std::string_view key) {
     return *value;
 }
 
+// Returns the array stored under key, which must have between 1 and max_items elements.
+// The reference points into json, so json must outlive it.
+const JsonValue::Array& required_array(
+    const JsonValue& json,
+    std::string_view key,
+    std::size_t max_items
+) {
+    const auto* field = find_field(json, key);
+    const auto* items = field ? field->as_array() : nullptr;
+    if (!items || items->empty() || items->size() > max_items) {
+        throw ApiError(400, std::string(key) + " must be an array of 1 to " +
+                                std::to_string(max_items) + " elements");
+    }
+    return *items;
+}
+
+void check_max_bytes(std::string_view text, std::string_view key, std::size_t max_bytes) {
+    if (text.size() > max_bytes) {
+        throw ApiError(400, std::string(key) + " must not be longer than " +
+                                std::to_string(max_bytes) + " bytes");
+    }
+}
+
+JsonValue to_json_strings(const std::vector<std::string>& texts) {
+    return JsonValue::Array(texts.begin(), texts.end());
+}
+
 HttpResponse get_cards(const HttpRequest& req, Database& db) {
     const bool only_due = query_param(req.query, "due") == "1";
     const int limit = parse_limit(req.query, 50, 200);
@@ -450,6 +483,53 @@ HttpResponse post_card(const HttpRequest& req, Database& db) {
         throw std::runtime_error("created card could not be read back");
     }
     return json_response(201, to_json(*card));
+}
+
+HttpResponse post_cards_lookup(const HttpRequest& req, Database& db) {
+    const auto json = parse_object_body(req);
+    std::vector<std::string> fronts;
+    for (const auto& item : required_array(json, "fronts", kMaxLookupFronts)) {
+        auto front = item.as_string();
+        if (!front) {
+            throw ApiError(400, "fronts must contain only strings");
+        }
+        fronts.push_back(std::move(*front));
+    }
+    return json_response(200, JsonValue::Object{
+        {"known", to_json_strings(db.find_known_fronts(fronts))},
+    });
+}
+
+// Reads one element of the "cards" array. A card without its own source gets default_source.
+NewCard parse_new_card(const JsonValue& json, const std::string& default_source) {
+    NewCard card;
+    card.front = required_string(json, "front");
+    card.back = required_string(json, "back");
+    card.example = optional_string(json, "example");
+    card.source = optional_string(json, "source");
+    check_max_bytes(card.front, "front", kMaxFrontBytes);
+    check_max_bytes(card.back, "back", kMaxBackBytes);
+    check_max_bytes(card.example, "example", kMaxExampleBytes);
+    if (card.source.empty()) {
+        card.source = default_source;
+    }
+    return card;
+}
+
+HttpResponse post_cards_bulk(const HttpRequest& req, Database& db) {
+    const auto json = parse_object_body(req);
+    const auto default_source = optional_string(json, "source");
+    // All cards are validated before the first one is saved.
+    std::vector<NewCard> cards;
+    for (const auto& item : required_array(json, "cards", kMaxBulkCards)) {
+        cards.push_back(parse_new_card(item, default_source));
+    }
+
+    const auto result = db.add_cards(cards, now_utc_sec());
+    return json_response(200, JsonValue::Object{
+        {"created", result.created},
+        {"skipped", to_json_strings(result.skipped_fronts)},
+    });
 }
 
 HttpResponse post_card_review(const HttpRequest& req, Database& db) {
@@ -629,6 +709,38 @@ HttpResponse post_grammar_quiz(ILlmClient& llm, std::counting_semaphore<1>& gate
         {"correct_index", question.correct_index},
         {"explanation_pl", question.explanation_pl},
     });
+}
+
+HttpResponse post_vocab_translate(
+    const HttpRequest& req,
+    ILlmClient& llm,
+    std::counting_semaphore<1>& gate,
+    std::size_t context_window
+) {
+    const auto json = parse_object_body(req);
+    std::vector<TranslationItem> items;
+    for (const auto& item : required_array(json, "items", kMaxTranslationItems)) {
+        items.push_back({required_string(item, "word"), optional_string(item, "context")});
+    }
+
+    // Built before taking the gate, so an invalid request never waits for the model.
+    // This also rejects words that are too long.
+    const LlmOptions options{.max_tokens = 768};
+    const auto prompt = build_translation_prompt(
+        items, context_window, static_cast<std::size_t>(options.max_tokens));
+
+    const auto response = ask_llm(llm, gate, prompt, options);
+    const auto backs = parse_translation_output(response.content, items.size());
+    JsonValue::Array translations;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        if (backs[i]) {
+            translations.push_back(JsonValue::Object{{"word", items[i].word}, {"back", *backs[i]}});
+        }
+    }
+    if (translations.empty()) {
+        throw ApiError(502, "the language model returned no usable translations");
+    }
+    return json_response(200, JsonValue::Object{{"translations", std::move(translations)}});
 }
 
 HttpResponse get_static_file(const std::string& static_dir, const std::string& url_path) {
@@ -1047,6 +1159,15 @@ HttpResponse TlsServer::handle_request(const HttpRequest& req) {
         }
         if (is_post && req.path == "/api/cards/review") {
             return post_card_review(req, db_);
+        }
+        if (is_post && req.path == "/api/cards/lookup") {
+            return post_cards_lookup(req, db_);
+        }
+        if (is_post && req.path == "/api/cards/bulk") {
+            return post_cards_bulk(req, db_);
+        }
+        if (is_post && req.path == "/api/vocab/translate") {
+            return post_vocab_translate(req, llm_, llm_gate_, config_.context_window);
         }
         if (is_post && req.path == "/api/tutor/chat") {
             return post_tutor_chat(req, llm_, llm_gate_, config_.context_window);

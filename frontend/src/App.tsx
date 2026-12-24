@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { defaultApiClient } from "./api";
 import { CardsTab } from "./tabs/CardsTab";
 import { EMPTY_GRAMMAR_SESSION, GrammarTab } from "./tabs/GrammarTab";
+import { EMPTY_IMPORT_SESSION, ImportTab } from "./tabs/ImportTab";
 import { EMPTY_READING_DRAFT, ReadingTab } from "./tabs/ReadingTab";
 import { EMPTY_TUTOR_SESSION, TutorTab } from "./tabs/TutorTab";
 import type { ApiClient, HealthStatus, TabId } from "./types";
@@ -16,6 +17,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "cards", label: "Cards" },
   { id: "grammar", label: "Grammar" },
   { id: "reading", label: "Reading" },
+  { id: "import", label: "Import" },
 ];
 
 function describeHealth(health: HealthStatus | "loading" | "error") {
@@ -34,7 +36,7 @@ function describeHealth(health: HealthStatus | "loading" | "error") {
  * Top-level EngStud application shell.
  * - Fetches GET /api/health on mount and displays server + Gemma 4 availability.
  * - Checks again when the page becomes visible or the learner clicks Refresh.
- * - Provides 4 accessible tabs: Tutor, Cards, Grammar, Reading.
+ * - Provides 5 accessible tabs: Tutor, Cards, Grammar, Reading, Import.
  * - Allows quick navigation and shares the ApiClient across all tabs.
  */
 export function App(props: AppProps = {}) {
@@ -48,6 +50,7 @@ export function App(props: AppProps = {}) {
   const tutorState = useState(EMPTY_TUTOR_SESSION);
   const grammarState = useState(EMPTY_GRAMMAR_SESSION);
   const readingDraftState = useState(EMPTY_READING_DRAFT);
+  const importState = useState(EMPTY_IMPORT_SESSION);
 
   const checkHealth = useCallback(async () => {
     const check = ++latestCheck.current;
@@ -117,6 +120,7 @@ export function App(props: AppProps = {}) {
         {activeTab === "cards" && <CardsTab api={api} />}
         {activeTab === "grammar" && <GrammarTab api={api} sessionState={grammarState} />}
         {activeTab === "reading" && <ReadingTab api={api} draftState={readingDraftState} />}
+        {activeTab === "import" && <ImportTab api={api} sessionState={importState} />}
       </main>
     </div>
   );
