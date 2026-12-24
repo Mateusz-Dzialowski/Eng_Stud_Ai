@@ -48,8 +48,7 @@ function confirmDelete() {
   click("Yes, delete");
 }
 
-// Skipped until the implementation is added in the next commit.
-describe.skip("DeleteCardButton", () => {
+describe("DeleteCardButton", () => {
   function renderButton(disabled?: boolean) {
     const deleteCard = vi.fn<ApiClient["deleteCard"]>(async () => undefined);
     const onDeleted = vi.fn<(cardId: number) => void>();
@@ -167,8 +166,7 @@ describe.skip("DeleteCardButton", () => {
   });
 });
 
-// Skipped until the implementation is added in the next commit.
-describe.skip("CardsTab card deletion", () => {
+describe("CardsTab card deletion", () => {
   function createMockApi(cards: Card[]) {
     const listCards = vi.fn<ApiClient["listCards"]>(async () => cards);
     const deleteCard = vi.fn<ApiClient["deleteCard"]>(async () => undefined);
@@ -246,8 +244,7 @@ describe.skip("CardsTab card deletion", () => {
   });
 });
 
-// Skipped until the implementation is added in the next commit.
-describe.skip("ApiClient.deleteCard", () => {
+describe("ApiClient.deleteCard", () => {
   function fetchReturning(body: unknown, status = 200) {
     return vi.fn<FetchLike>(
       async () =>

@@ -1,4 +1,5 @@
-import type { ReactElement } from "react";
+import { useRef, useState, type ReactElement } from "react";
+import { ApiClientError } from "../api";
 import type { ApiClient } from "../types";
 
 export interface DeleteCardButtonProps {
@@ -17,6 +18,80 @@ export interface DeleteCardButtonProps {
  * - Unmounting during the request causes no error.
  * The parent should give it key={cardId}, so that its state never moves to another card.
  */
-export function DeleteCardButton(_props: DeleteCardButtonProps): ReactElement {
-  throw new Error("Not implemented: DeleteCardButton");
+export function DeleteCardButton({
+  api,
+  cardId,
+  disabled,
+  onDeleted,
+}: DeleteCardButtonProps): ReactElement {
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // A ref changes immediately, state only at the next render: this stops a fast double click.
+  const busy = useRef(false);
+
+  // If the component is unmounted meanwhile, React ignores the state updates below,
+  // but onDeleted is still called, so the parent can drop the card.
+  async function deleteCard() {
+    if (busy.current) return;
+    busy.current = true;
+    setDeleting(true);
+    setError(null);
+    try {
+      await api.deleteCard(cardId);
+    } catch (reason) {
+      // 404: the card is already gone, which is what the user wanted.
+      if (!(reason instanceof ApiClientError && reason.status === 404)) {
+        setError(reason instanceof Error ? reason.message : String(reason));
+        setDeleting(false);
+        busy.current = false;
+        return;
+      }
+    }
+    onDeleted(cardId);
+  }
+
+  return (
+    <div className="row delete-card">
+      {error !== null && (
+        <div className="error-banner" role="alert">
+          {error}
+        </div>
+      )}
+      {confirming ? (
+        <>
+          <span>Delete this card?</span>
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={disabled || deleting}
+            onClick={() => void deleteCard()}
+          >
+            Yes, delete
+          </button>
+          {/* Last, where "Delete card" was: a double tap cancels instead of deleting. */}
+          <button
+            type="button"
+            className="btn"
+            disabled={deleting}
+            onClick={() => {
+              setConfirming(false);
+              setError(null);
+            }}
+          >
+            Cancel
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          className="btn btn-quiet"
+          disabled={disabled}
+          onClick={() => setConfirming(true)}
+        >
+          Delete card
+        </button>
+      )}
+    </div>
+  );
 }

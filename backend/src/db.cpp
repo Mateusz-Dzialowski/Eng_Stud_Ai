@@ -406,8 +406,19 @@ std::vector<std::string> Database::find_known_fronts(std::span<const std::string
     return known;
 }
 
-bool Database::delete_card(std::int64_t /*id*/) {
-    throw std::logic_error("Database::delete_card: not implemented");
+bool Database::delete_card(std::int64_t id) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    // One statement is one transaction, and it includes the ON DELETE CASCADE that removes
+    // the review history (foreign_keys=ON). So either both are deleted or nothing is.
+    constexpr std::string_view kSql = "DELETE FROM cards WHERE id = ?;";
+    SqliteStmtPtr stmt = prepare_stmt(db_.get(), kSql);
+    bind_int64(db_.get(), stmt.get(), 1, id);
+
+    if (sqlite3_step(stmt.get()) != SQLITE_DONE) {
+        throw std::runtime_error(std::string("delete card failed: ") + sqlite3_errmsg(db_.get()));
+    }
+    // Counts only the rows of "cards", not the rows removed by the cascade.
+    return sqlite3_changes(db_.get()) == 1;
 }
 
 std::optional<Card> Database::get_card(std::int64_t id) {

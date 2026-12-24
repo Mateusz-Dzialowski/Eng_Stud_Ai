@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { ApiClient, Card } from "../types";
+import { DeleteCardButton } from "./DeleteCardButton";
 import { VocabGenerator } from "./VocabGenerator";
 
 export interface CardsTabProps {
@@ -62,17 +63,23 @@ export function CardsTab({ api }: CardsTabProps) {
 
   const card = queue[0];
 
+  // Takes a graded or deleted card out of the queue.
+  function removeCard(cardId: number) {
+    setQueue((cards) => cards.filter((item) => item.id !== cardId));
+    // A late response must not hide the answer of another card.
+    setRevealedId((current) => (current === cardId ? null : current));
+    // The due batch is finished: fetch the next one, unless the mode changed meanwhile.
+    if (query.dueOnly && queue.every((item) => item.id === cardId)) {
+      setQuery((current) => (current === query ? { dueOnly: true } : current));
+    }
+  }
+
   async function grade(cardId: number, quality: number) {
     setReviewing(true);
     setError(null);
     try {
       await api.reviewCard({ cardId, quality });
-      setQueue((cards) => cards.filter((item) => item.id !== cardId));
-      setRevealedId(null);
-      // The due batch is finished: fetch the next one, unless the mode changed meanwhile.
-      if (query.dueOnly && queue.every((item) => item.id === cardId)) {
-        setQuery((current) => (current === query ? { dueOnly: true } : current));
-      }
+      removeCard(cardId);
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
@@ -163,6 +170,18 @@ export function CardsTab({ api }: CardsTabProps) {
               Show answer
             </button>
           )}
+          {/* The key gives every card its own button, so an open question never moves on. */}
+          <DeleteCardButton
+            key={card.id}
+            api={api}
+            cardId={card.id}
+            disabled={reviewing}
+            onDeleted={(cardId) => {
+              // An older error may be about the card that is gone now.
+              setError(null);
+              removeCard(cardId);
+            }}
+          />
         </div>
       )}
 

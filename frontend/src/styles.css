@@ -217,6 +217,25 @@ body {
   background: var(--bg);
 }
 
+/* Set apart from the grades, so that it is not tapped by accident on a phone. */
+.delete-card {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  justify-content: flex-end;
+}
+
+.btn-quiet {
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.btn-danger {
+  color: var(--err);
+  border-color: var(--err);
+}
+
 .quality-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
