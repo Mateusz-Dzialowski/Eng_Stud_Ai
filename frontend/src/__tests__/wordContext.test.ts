@@ -164,7 +164,7 @@ describe("sentenceAround", () => {
   });
 });
 
-describe.skip("sentenceAround review fixes: abbreviations", () => {
+describe("sentenceAround review fixes: abbreviations", () => {
   it.each(["Brown", "Mr"])("does not end a sentence after Mr. when %j is selected", (word) => {
     expect(sentence("Mr. Brown went home. He slept.", word)).toBe("Mr. Brown went home.");
   });

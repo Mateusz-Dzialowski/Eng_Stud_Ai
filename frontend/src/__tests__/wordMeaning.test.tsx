@@ -361,7 +361,7 @@ describe("Word meaning in ReadingTab", () => {
   });
 });
 
-describe.skip("Word meaning review fixes: clicking the selected word again", () => {
+describe("Word meaning review fixes: clicking the selected word again", () => {
   it("keeps the typed meaning and example and asks only once", async () => {
     const api = createMockApi();
     await openPassage(api);

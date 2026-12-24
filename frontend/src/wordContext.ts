@@ -67,6 +67,12 @@ export function extendRange(
 }
 
 /**
+ * Matches text ending with a common abbreviation as a whole word, so "best" does not count as "St".
+ * "(?<!...)" means: not directly preceded by a letter, digit or dot.
+ */
+const ENDS_WITH_ABBREVIATION = /(?<![\p{L}\p{N}.])(?:Mr|Mrs|Ms|Dr|Prof|St|vs|e\.g|i\.e)$/u;
+
+/**
  * Sentence containing the selection, with whitespace collapsed. A single line break does not
  * end a sentence. When it is longer than maxBytes, returns the largest window of whole words
  * around the selection that fits.
@@ -81,9 +87,13 @@ export function sentenceAround(
   const end = joinTokens(tokens.slice(0, range.last + 1)).length;
 
   // A sentence ends after . ! ? … (and closing quotes or brackets) followed by whitespace.
+  // The dot of an abbreviation such as "Mr." does not end it.
   let sentenceStart = 0;
   let sentenceEnd = text.length;
   for (const match of text.matchAll(/[.!?…]["'”’)\]]*(?=\s)/g)) {
+    if (match[0].startsWith(".") && ENDS_WITH_ABBREVIATION.test(text.slice(0, match.index))) {
+      continue;
+    }
     const boundary = match.index + match[0].length;
     if (boundary <= start) sentenceStart = boundary;
     else if (boundary >= end) {

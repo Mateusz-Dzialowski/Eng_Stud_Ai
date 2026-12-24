@@ -299,7 +299,7 @@ describe("VocabGenerator", () => {
   });
 });
 
-describe.skip("VocabGenerator review fixes: Stop button", () => {
+describe("VocabGenerator review fixes: Stop button", () => {
   const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
 
   it("is disabled as Stopping... until the batch ends and is Stop again in the next run", async () => {
