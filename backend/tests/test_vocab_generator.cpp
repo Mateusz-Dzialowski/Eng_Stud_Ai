@@ -751,7 +751,7 @@ int run_test_vocab_generator() {
     test_api_model_errors(ctx);
     test_api_busy(ctx);
     test_api_database_not_locked(ctx);
-    (void)&test_review_fixes;  // Enabled together with the fixes.
+    test_review_fixes(ctx);
 
     return ctx.failed;
 }

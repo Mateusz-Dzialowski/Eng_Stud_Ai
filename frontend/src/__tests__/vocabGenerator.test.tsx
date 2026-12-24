@@ -325,7 +325,7 @@ describe("VocabGenerator review fixes: Stop button", () => {
 });
 
 // The server may have saved cards although the answer never arrived.
-describe.skip("VocabGenerator review fixes: failed request", () => {
+describe("VocabGenerator review fixes: failed request", () => {
   function start() {
     const { api, generateVocab } = createMockApi();
     const onSaved = vi.fn();

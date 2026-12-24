@@ -47,8 +47,12 @@ bool has_control_chars(std::string_view text) noexcept {
     });
 }
 
+bool is_ascii_letter(char c) noexcept {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
 bool is_word_char(char c) noexcept {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == ' ' || c == '\'' || c == '-';
+    return is_ascii_letter(c) || c == ' ' || c == '\'' || c == '-';
 }
 
 bool is_usable_field(std::string_view text, std::size_t max_bytes) noexcept {
@@ -65,7 +69,7 @@ std::optional<NewCard> to_card(const JsonValue& json) {
     }
 
     std::string_view front = trim(*word);
-    if (front.starts_with("to ")) {
+    if (to_lower_ascii(front.substr(0, 3)) == "to ") {
         front = trim(front.substr(3));
     }
     const std::string_view back = trim(*pl);
@@ -73,6 +77,7 @@ std::optional<NewCard> to_card(const JsonValue& json) {
 
     if (!is_usable_field(front, kMaxGeneratedWordBytes) ||
         !std::all_of(front.begin(), front.end(), is_word_char) ||
+        !std::any_of(front.begin(), front.end(), is_ascii_letter) ||
         !is_usable_field(back, kMaxGeneratedBackBytes) ||
         !is_usable_field(sentence, kMaxGeneratedExampleBytes) ||
         // An untranslated word teaches nothing.
