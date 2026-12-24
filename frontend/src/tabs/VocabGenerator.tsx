@@ -5,7 +5,11 @@ import { utf8Length } from "../wordContext";
 
 export interface VocabGeneratorProps {
   api: ApiClient;
-  /** Called after a run that saved at least one card, also when it failed or was stopped. */
+  /**
+   * Called after a run that saved at least one card (also a stopped one), and after every failed
+   * run, because the server may have saved cards although the answer never arrived.
+   * Not called after unmounting.
+   */
   onSaved: () => void;
 }
 
@@ -60,6 +64,7 @@ export function VocabGenerator({ api, onSaved }: VocabGeneratorProps) {
     setSummary(null);
     setError(null);
     let saved = 0;
+    let failed = false;
     try {
       const outcome = await generateVocabulary(
         api,
@@ -81,11 +86,12 @@ export function VocabGenerator({ api, onSaved }: VocabGeneratorProps) {
         );
       }
     } catch (reason) {
+      failed = true;
       setError(reason instanceof Error ? reason.message : String(reason));
     }
     if (unmounted.current) return;
     setRunning(false);
-    if (saved > 0) onSaved();
+    if (saved > 0 || failed) onSaved();
   }
 
   function stop() {
